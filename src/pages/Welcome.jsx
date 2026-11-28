@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { useApp } from '../state/AppContext';
 import { parseExcelFile } from '../services/excelService';
 import DataSourceModal from '../components/DataSourceModal';
-import { FileSpreadsheet, PlusCircle, ShieldAlert, Cloud } from 'lucide-react';
+import AppInstallModal from '../components/AppInstallModal';
+import { FileSpreadsheet, PlusCircle, ShieldAlert, Smartphone, Download } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function Welcome() {
   const { dispatch, showToast } = useApp();
   const [modalSourceOpen, setModalSourceOpen] = useState(false);
+  const [modalInstallOpen, setModalInstallOpen] = useState(false);
 
   const handleLoadFile = async (file) => {
     try {
@@ -99,6 +101,36 @@ export default function Welcome() {
           </motion.button>
         </div>
 
+        {/* Link Download / Pasang Aplikasi (Android APK & iOS) */}
+        <motion.button
+          type="button"
+          className="welcome-download-link-card"
+          onClick={() => setModalInstallOpen(true)}
+          whileHover={{ scale: 1.02, y: -1 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ duration: 0.15 }}
+          aria-label="Download Aplikasi Android dan iOS"
+        >
+          <div className="download-card-left">
+            <div className="download-card-icon">
+              <Smartphone size={22} />
+            </div>
+            <div className="download-card-text">
+              <div className="download-card-title">
+                <span>Download / Pasang Aplikasi</span>
+                <span className="download-badge-tag">Android & iOS</span>
+              </div>
+              <div className="download-card-desc">
+                Jalankan mandiri di HP tanpa address bar browser • Praktis & Cepat
+              </div>
+            </div>
+          </div>
+          <div className="download-card-action">
+            <Download size={16} />
+            <span>Pasang</span>
+          </div>
+        </motion.button>
+
         <div className="welcome-note">
           <ShieldAlert size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
           Anda dapat memilih sumber data dari <strong>File Excel Komputer/HP</strong> maupun langsung dari <strong>Google Drive / Sheets</strong>.
@@ -112,6 +144,12 @@ export default function Welcome() {
         onLoadFile={handleLoadFile}
         onLoadDrive={handleLoadDrive}
         title="Pilih Sumber Database Presensi"
+      />
+
+      {/* Modal Download & Pasang Aplikasi Android/iOS */}
+      <AppInstallModal
+        isOpen={modalInstallOpen}
+        onClose={() => setModalInstallOpen(false)}
       />
     </div>
   );

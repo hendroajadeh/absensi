@@ -1,0 +1,39 @@
+{
+  "name": "Sistem Presensi Miftahul Khoir",
+  "short_name": "Presensi MK",
+  "start_url": "/",
+  "id": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1B4332",
+  "theme_color": "#1B4332",
+  "description": "Sistem presensi mandiri berbasis dokumen Microsoft Excel tanpa database server — Yayasan Majlis Ta'lim Miftahul Khoir Luar Batang Jakarta",
+  "categories": ["education", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/logoaja.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logoaja.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logoaja.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/logoaja.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
