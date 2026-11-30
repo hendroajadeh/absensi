@@ -166,8 +166,8 @@ export default function ChangeControlBar() {
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.96 }}
           >
-            <Download size={14} />
-            <span>Cadangkan ke Excel</span>
+            <Download size={14} className="shrink-0" />
+            <span>Cadangkan<span className="hide-mobile"> ke</span> Excel</span>
           </motion.button>
 
           <motion.button
@@ -177,8 +177,8 @@ export default function ChangeControlBar() {
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.96 }}
           >
-            <Upload size={14} />
-            <span>Impor Data (Excel / Drive)</span>
+            <Upload size={14} className="shrink-0" />
+            <span>Impor<span className="hide-mobile"> Data</span> (Excel / Drive)</span>
           </motion.button>
         </div>
       </div>

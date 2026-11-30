@@ -78,7 +78,7 @@ function AppContent() {
     return (
       <>
         <Welcome />
-        <ToastContainer />
+        {!isMobile && <ToastContainer />}
       </>
     );
   }
@@ -133,7 +133,7 @@ function AppContent() {
       </main>
 
       {isMobile && <MobileNav />}
-      <ToastContainer />
+      {!isMobile && <ToastContainer />}
     </div>
   );
 }

@@ -164,7 +164,7 @@ export default function DataSourceModal({
         </div>
 
         {/* Modal Body */}
-        <div style={{ padding: '20px 22px 24px' }}>
+        <div className="data-source-modal-body" style={{ padding: '18px 20px 22px', overflowY: 'auto', flex: 1 }}>
           {errorMessage && (
             <motion.div
               className="data-source-error-box"
@@ -223,7 +223,7 @@ export default function DataSourceModal({
             <div>
               <form onSubmit={handleFetchDrive}>
                 <div className="form-group" style={{ marginBottom: 12 }}>
-                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                     <span style={{ fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                       Tautan Google Drive atau Google Sheets:
                     </span>

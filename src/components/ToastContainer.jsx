@@ -1,11 +1,20 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../state/AppContext';
 import { CheckCircle2, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 
 export default function ToastContainer() {
   const { state, dispatch } = useApp();
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
 
-  if (!state.toasts || state.toasts.length === 0) return null;
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  if (isMobile || !state.toasts || state.toasts.length === 0) return null;
 
   return (
     <div className="toast-container" role="region" aria-label="Notifikasi">

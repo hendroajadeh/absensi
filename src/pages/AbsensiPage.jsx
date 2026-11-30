@@ -54,6 +54,7 @@ export default function AbsensiPage() {
   const [sessionTitle, setSessionTitle] = useState('');
   const [sessionTeachers, setSessionTeachers] = useState([]);
   const [currentTeacherInput, setCurrentTeacherInput] = useState('');
+  const [teacherError, setTeacherError] = useState('');
   const [syncAcrossDirs, setSyncAcrossDirs] = useState(true);
   const [syncEditAcrossDirs, setSyncEditAcrossDirs] = useState(true);
   const [isPrintingSessionPdf, setIsPrintingSessionPdf] = useState(false);
@@ -138,6 +139,7 @@ export default function AbsensiPage() {
     if (newNames.length > 0) {
       setSessionTeachers((prev) => [...prev, ...newNames]);
       setCurrentTeacherInput('');
+      setTeacherError('');
     }
   };
 
@@ -168,9 +170,11 @@ export default function AbsensiPage() {
       return;
     }
     if (finalTeachers.length === 0) {
+      setTeacherError('Nama guru / pengampu kegiatan wajib diisi minimal 1 orang.');
       showToast('Nama guru / pengampu kegiatan wajib diisi minimal 1 orang!', 'error');
       return;
     }
+    setTeacherError('');
 
     const teacherString = finalTeachers.join(', ');
 
@@ -222,9 +226,11 @@ export default function AbsensiPage() {
       return;
     }
     if (finalTeachers.length === 0) {
+      setTeacherError('Nama guru / pengampu kegiatan wajib diisi minimal 1 orang.');
       showToast('Nama guru / pengampu kegiatan wajib diisi minimal 1 orang!', 'error');
       return;
     }
+    setTeacherError('');
 
     const teacherString = finalTeachers.join(', ');
 
@@ -669,6 +675,7 @@ export default function AbsensiPage() {
       .filter(Boolean);
     setSessionTeachers(existingList);
     setCurrentTeacherInput('');
+    setTeacherError('');
     setSyncEditAcrossDirs(true);
     setModalEditSessionOpen(true);
   };
@@ -678,6 +685,7 @@ export default function AbsensiPage() {
     setSessionTitle('');
     setSessionTeachers([]);
     setCurrentTeacherInput('');
+    setTeacherError('');
     setSyncAcrossDirs(true);
     setModalNewSessionOpen(true);
   };
@@ -694,15 +702,15 @@ export default function AbsensiPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <CalendarDays size={20} color="var(--primary-forest)" />
-            <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--primary-forest)', margin: 0 }}>
+        <div className="session-header-row">
+          <div className="session-header-title-wrap">
+            <CalendarDays size={20} color="var(--primary-forest)" className="shrink-0" />
+            <h3 className="session-header-title">
               Sesi Presensi: {currentDir ? currentDir.name : ''}
             </h3>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="session-header-actions">
             {sessions.length > 0 && (
               <motion.button
                 className="btn-sm btn-outline"
@@ -771,22 +779,12 @@ export default function AbsensiPage() {
             {/* Active Session Details Bar */}
             {activeSession && (
               <motion.div
+                className="active-session-bar"
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.25 }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  background: 'rgba(255,255,255,0.7)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--divider)',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                }}
               >
-                <div>
+                <div className="active-session-info">
                   <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--primary-forest)' }}>
                     {activeSession.title || 'Kegiatan Rutin'}
                   </div>
@@ -819,15 +817,17 @@ export default function AbsensiPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div className="active-session-actions">
                   {isSessionLocked ? (
                     <>
                       <div
+                        className="session-primary-action"
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
+                          justifyContent: 'center',
                           gap: 5,
-                          padding: '5px 12px',
+                          padding: '6px 12px',
                           borderRadius: 'var(--radius-pill)',
                           background: '#D1FAE5',
                           border: '1.5px solid #A7F3D0',
@@ -854,7 +854,7 @@ export default function AbsensiPage() {
                     </>
                   ) : (
                     <motion.button
-                      className="btn-sm btn-forest"
+                      className="btn-sm btn-forest session-primary-action"
                       onClick={() => setModalFinalizeOpen(true)}
                       title="Simpan dan patenkan hasil presensi sesi ini agar data terkunci permanen"
                       whileHover={{ scale: 1.04 }}
@@ -1123,7 +1123,7 @@ export default function AbsensiPage() {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="bulk-actions-group">
               <motion.button
                 className="btn-sm btn-outline"
                 onClick={handleMarkAllMenunggu}
@@ -1243,7 +1243,7 @@ export default function AbsensiPage() {
                     onClick={() => handleOpenSantriDetail(member)}
                     title="Klik nama santri untuk melihat data lengkap & konfirmasi absen"
                   >
-                    <div className="participant-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div className="participant-name">
                       <span className="participant-name-text">{member.name}</span>
                       <span className="badge-detail">Detail ↗</span>
                     </div>
@@ -1382,29 +1382,33 @@ export default function AbsensiPage() {
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
                     type="text"
-                    placeholder="Ketik nama pengampu (pisahkan koma jika lebih dari 1)..."
+                    placeholder="Ketik nama pengampu (pisahkan koma jika > 1)..."
                     value={currentTeacherInput}
-                    onChange={(e) => setCurrentTeacherInput(e.target.value)}
+                    onChange={(e) => {
+                      setCurrentTeacherInput(e.target.value);
+                      if (teacherError) setTeacherError('');
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         handleAddTeacher();
                       }
                     }}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minWidth: 0 }}
                   />
                   <motion.button
                     type="button"
-                    className="btn-sm btn-outline"
+                    className="btn-sm btn-outline shrink-0"
                     onClick={handleAddTeacher}
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.97 }}
                     style={{ whiteSpace: 'nowrap', borderColor: 'var(--leaf-green)', color: 'var(--primary-forest)' }}
                   >
                     <Plus size={14} />
-                    <span>+ Tambah</span>
+                    <span>Tambah</span>
                   </motion.button>
                 </div>
+                {teacherError && <div className="form-error-inline">{teacherError}</div>}
               </div>
 
               <div style={{
@@ -1542,29 +1546,33 @@ export default function AbsensiPage() {
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
                     type="text"
-                    placeholder="Ketik nama pengampu (pisahkan koma jika lebih dari 1)..."
+                    placeholder="Ketik nama pengampu (pisahkan koma jika > 1)..."
                     value={currentTeacherInput}
-                    onChange={(e) => setCurrentTeacherInput(e.target.value)}
+                    onChange={(e) => {
+                      setCurrentTeacherInput(e.target.value);
+                      if (teacherError) setTeacherError('');
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         handleAddTeacher();
                       }
                     }}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minWidth: 0 }}
                   />
                   <motion.button
                     type="button"
-                    className="btn-sm btn-outline"
+                    className="btn-sm btn-outline shrink-0"
                     onClick={handleAddTeacher}
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.97 }}
                     style={{ whiteSpace: 'nowrap', borderColor: 'var(--leaf-green)', color: 'var(--primary-forest)' }}
                   >
                     <Plus size={14} />
-                    <span>+ Tambah</span>
+                    <span>Tambah</span>
                   </motion.button>
                 </div>
+                {teacherError && <div className="form-error-inline">{teacherError}</div>}
               </div>
 
               <div style={{

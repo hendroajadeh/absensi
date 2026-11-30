@@ -309,9 +309,10 @@ export default function LaporanPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="laporan-db-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <motion.div
+              className="shrink-0"
               style={{
                 width: 44,
                 height: 44,
@@ -327,8 +328,8 @@ export default function LaporanPage() {
             >
               <Database size={24} />
             </motion.div>
-            <div>
-              <div style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--primary-forest)' }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--primary-forest)', overflowWrap: 'anywhere' }}>
                 {fileName || 'Database Baru'}
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
@@ -341,7 +342,7 @@ export default function LaporanPage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="laporan-db-actions">
             {hasChanges && (
               <motion.button
                 className="btn-sm btn-leaf"
@@ -363,8 +364,8 @@ export default function LaporanPage() {
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.96 }}
             >
-              <Upload size={15} />
-              <span>Ganti / Impor Data (Lokal / Drive)</span>
+              <Upload size={15} className="shrink-0" />
+              <span><span className="hide-mobile">Ganti / </span>Impor Data</span>
             </motion.button>
             <motion.button
               className="btn-sm btn-forest"
@@ -372,8 +373,8 @@ export default function LaporanPage() {
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.96 }}
             >
-              <Download size={15} />
-              <span>Cadangkan ke Excel</span>
+              <Download size={15} className="shrink-0" />
+              <span>Cadangkan Excel</span>
             </motion.button>
             <motion.button
               className="btn-sm btn-outline"
@@ -401,9 +402,10 @@ export default function LaporanPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+        <div className="laporan-session-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div
+              className="shrink-0"
               style={{
                 width: 40,
                 height: 40,
@@ -417,8 +419,8 @@ export default function LaporanPage() {
             >
               <CalendarDays size={22} />
             </div>
-            <div>
-              <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--primary-forest)', margin: 0 }}>
+            <div style={{ minWidth: 0 }}>
+              <h3 style={{ fontSize: '1.02rem', fontWeight: 700, color: 'var(--primary-forest)', margin: 0 }}>
                 Rekapitulasi Presensi Per Sesi (Seluruh Direktori)
               </h3>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
@@ -428,14 +430,14 @@ export default function LaporanPage() {
           </div>
 
           {uniqueSessions.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary-forest)', margin: 0 }}>
+            <div className="laporan-session-picker">
+              <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary-forest)', margin: 0, flexShrink: 0 }}>
                 Pilih Sesi:
               </label>
               <select
                 value={selectedSessionDate}
                 onChange={(e) => setSelectedSessionDate(e.target.value)}
-                style={{ padding: '7px 12px', fontSize: '0.84rem', flex: 1, minWidth: 0, maxWidth: '100%', borderColor: 'var(--leaf-green)' }}
+                style={{ padding: '8px 12px', fontSize: '0.84rem', flex: 1, minWidth: 0, maxWidth: '100%', borderColor: 'var(--leaf-green)' }}
               >
                 {uniqueSessions.map((s) => (
                   <option key={s.date} value={s.date}>
@@ -454,7 +456,7 @@ export default function LaporanPage() {
         ) : (
           <div>
             {/* Live Stats for this session */}
-            <div className="stat-cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', marginBottom: 14 }}>
+            <div className="stat-cards" style={{ marginBottom: 14 }}>
               <div className="stat-card">
                 <div className="stat-label">Total Direktori</div>
                 <div className="stat-value">{directories.length} Direktori</div>
@@ -484,7 +486,7 @@ export default function LaporanPage() {
             </div>
 
             {/* Action Buttons for this session */}
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', paddingTop: 4 }}>
+            <div className="laporan-session-actions">
               <motion.button
                 className="btn-sm btn-outline"
                 onClick={() => handleSyncSessionDate(selectedSessionDate)}
@@ -594,7 +596,7 @@ export default function LaporanPage() {
 
           <div className="form-group">
             <label>Cakupan Laporan PDF</label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 4 }}>
+            <div className="pdf-scope-grid">
               <motion.button
                 type="button"
                 className={`btn-sm ${reportType === 'session_all' ? 'btn-forest' : 'btn-outline'}`}
@@ -723,161 +725,242 @@ export default function LaporanPage() {
             <p>Belum ada catatan sesi untuk direktori ini.</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-              <thead>
-                <tr style={{ background: 'var(--sage)', color: 'var(--primary-forest)', textAlign: 'left' }}>
-                  <th style={{ padding: '8px 12px', borderRadius: '8px 0 0 8px' }}>Tanggal</th>
-                  <th style={{ padding: '8px 12px' }}>Judul Kegiatan</th>
-                  <th style={{ padding: '8px 12px' }}>Guru / Pengampu</th>
-                  <th style={{ padding: '8px 12px', textAlign: 'center' }}>Total</th>
-                  <th style={{ padding: '8px 12px', textAlign: 'center' }}>Hadir</th>
-                  <th style={{ padding: '8px 12px', textAlign: 'center' }}>Tidak Hadir</th>
-                  <th style={{ padding: '8px 12px', textAlign: 'center' }}>% Hadir</th>
-                  <th style={{ padding: '8px 12px', textAlign: 'center' }}>Status Sesi</th>
-                  <th style={{ padding: '8px 12px', textAlign: 'center', borderRadius: '0 8px 8px 0' }}>Aksi Rekap Sesi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((s) => {
-                  let hadirCount = 0;
-                  members.forEach((m) => {
-                    const st = s.attendance ? s.attendance[m.id] : 'tidak_hadir';
-                    if (st === 'hadir') hadirCount++;
-                  });
-                  const totalPeserta = members.length;
-                  const tidakHadirCount = totalPeserta - hadirCount;
-                  const pct = totalPeserta > 0 ? Math.round((hadirCount / totalPeserta) * 100) : 0;
+          <>
+            <div className="laporan-table-desktop" style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ background: 'var(--sage)', color: 'var(--primary-forest)', textAlign: 'left' }}>
+                    <th style={{ padding: '8px 12px', borderRadius: '8px 0 0 8px' }}>Tanggal</th>
+                    <th style={{ padding: '8px 12px' }}>Judul Kegiatan</th>
+                    <th style={{ padding: '8px 12px' }}>Guru / Pengampu</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'center' }}>Total</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'center' }}>Hadir</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'center' }}>Tidak Hadir</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'center' }}>% Hadir</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'center' }}>Status Sesi</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'center', borderRadius: '0 8px 8px 0' }}>Aksi Rekap Sesi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sessions.map((s) => {
+                    let hadirCount = 0;
+                    members.forEach((m) => {
+                      const st = s.attendance ? s.attendance[m.id] : 'tidak_hadir';
+                      if (st === 'hadir') hadirCount++;
+                    });
+                    const totalPeserta = members.length;
+                    const tidakHadirCount = totalPeserta - hadirCount;
+                    const pct = totalPeserta > 0 ? Math.round((hadirCount / totalPeserta) * 100) : 0;
 
-                  return (
-                    <motion.tr
-                      key={s.id}
-                      style={{
-                        borderBottom: '1px solid var(--divider)',
-                      }}
-                      whileHover={{ backgroundColor: 'rgba(216, 243, 220, 0.25)' }}
-                      transition={{ duration: 0.15 }}
-                    >
-                      <td style={{ padding: '10px 12px', fontFamily: 'var(--font-mono)' }}>{s.date}</td>
-                      <td style={{ padding: '10px 12px', fontWeight: 500 }}>{s.title || '-'}</td>
-                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>{s.teacher || '-'}</td>
-                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)' }}>
-                        {totalPeserta}
-                      </td>
-                      <td
+                    return (
+                      <motion.tr
+                        key={s.id}
                         style={{
-                          padding: '10px 12px',
-                          textAlign: 'center',
-                          color: 'var(--primary-forest)',
-                          fontWeight: 700,
-                          fontFamily: 'var(--font-mono)',
+                          borderBottom: '1px solid var(--divider)',
                         }}
+                        whileHover={{ backgroundColor: 'rgba(216, 243, 220, 0.25)' }}
+                        transition={{ duration: 0.15 }}
                       >
-                        {hadirCount}
-                      </td>
-                      <td
-                        style={{
-                          padding: '10px 12px',
-                          textAlign: 'center',
-                          color: '#E11D48',
-                          fontWeight: 700,
-                          fontFamily: 'var(--font-mono)',
-                        }}
+                        <td style={{ padding: '10px 12px', fontFamily: 'var(--font-mono)' }}>{s.date}</td>
+                        <td style={{ padding: '10px 12px', fontWeight: 500 }}>{s.title || '-'}</td>
+                        <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>{s.teacher || '-'}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)' }}>
+                          {totalPeserta}
+                        </td>
+                        <td
+                          style={{
+                            padding: '10px 12px',
+                            textAlign: 'center',
+                            color: 'var(--primary-forest)',
+                            fontWeight: 700,
+                            fontFamily: 'var(--font-mono)',
+                          }}
+                        >
+                          {hadirCount}
+                        </td>
+                        <td
+                          style={{
+                            padding: '10px 12px',
+                            textAlign: 'center',
+                            color: '#E11D48',
+                            fontWeight: 700,
+                            fontFamily: 'var(--font-mono)',
+                          }}
+                        >
+                          {tidakHadirCount}
+                        </td>
+                        <td
+                          style={{
+                            padding: '10px 12px',
+                            textAlign: 'center',
+                            fontWeight: 700,
+                            color: 'var(--leaf-green)',
+                            fontFamily: 'var(--font-mono)',
+                          }}
+                        >
+                          {pct}%
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                          {s.isLocked ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '3px 8px',
+                                borderRadius: '20px',
+                                background: '#D1FAE5',
+                                color: '#065F46',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                              }}
+                            >
+                              <Lock size={11} />
+                              <span>Dipatenkan</span>
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '3px 8px',
+                                borderRadius: '20px',
+                                background: '#FEF3C7',
+                                color: '#92400E',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                              }}
+                            >
+                              <Clock size={11} />
+                              <span>Terbuka/Draf</span>
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                          <div style={{ display: 'inline-flex', gap: 5, flexWrap: 'wrap', justifyContent: 'center' }}>
+                            <motion.button
+                              className="btn-sm btn-outline"
+                              style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                              onClick={() => handleExportSessionExcel(s.date)}
+                              title={`Unduh Excel Rekap Sesi ${s.date} (Seluruh Direktori)`}
+                              whileHover={{ scale: 1.05 }}
+                              whileTap={{ scale: 0.95 }}
+                            >
+                              <FileSpreadsheet size={12} />
+                              <span>Excel</span>
+                            </motion.button>
+                            <motion.button
+                              className="btn-sm btn-outline"
+                              style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                              onClick={() => handlePrintSessionPdf(s.date)}
+                              disabled={isGeneratingPdf}
+                              title={`Cetak PDF Rekap Sesi ${s.date} (Seluruh Direktori)`}
+                              whileHover={{ scale: 1.05 }}
+                              whileTap={{ scale: 0.95 }}
+                            >
+                              <Printer size={12} />
+                              <span>PDF</span>
+                            </motion.button>
+                            <motion.button
+                              className="btn-sm btn-outline"
+                              style={{ padding: '4px 8px', fontSize: '0.72rem', borderColor: 'var(--leaf-green)', color: 'var(--primary-forest)' }}
+                              onClick={() => handleSyncSessionDate(s.date)}
+                              title={`Sinkronkan Sesi ${s.date} ke semua direktori`}
+                              whileHover={{ scale: 1.05 }}
+                              whileTap={{ scale: 0.95 }}
+                            >
+                              <RefreshCw size={12} />
+                              <span>Sinkron</span>
+                            </motion.button>
+                          </div>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Card List View for Session History */}
+            <div className="laporan-history-mobile">
+              {sessions.map((s) => {
+                let hadirCount = 0;
+                members.forEach((m) => {
+                  const st = s.attendance ? s.attendance[m.id] : 'tidak_hadir';
+                  if (st === 'hadir') hadirCount++;
+                });
+                const totalPeserta = members.length;
+                const tidakHadirCount = totalPeserta - hadirCount;
+                const pct = totalPeserta > 0 ? Math.round((hadirCount / totalPeserta) * 100) : 0;
+
+                return (
+                  <div key={s.id} className="mobile-session-history-card">
+                    <div className="msh-top">
+                      <span className="msh-date">{s.date}</span>
+                      {s.isLocked ? (
+                        <span className="badge-status-locked">
+                          <Lock size={11} /> Dipatenkan
+                        </span>
+                      ) : (
+                        <span className="badge-status-draft">
+                          <Clock size={11} /> Draf
+                        </span>
+                      )}
+                    </div>
+                    <div className="msh-title">{s.title || 'Kegiatan Rutin'}</div>
+                    <div className="msh-teacher">Pengampu: {s.teacher || '-'}</div>
+                    <div className="msh-stats-row">
+                      <div className="msh-stat">
+                        <span>Total</span>
+                        <strong>{totalPeserta}</strong>
+                      </div>
+                      <div className="msh-stat hadir">
+                        <span>Hadir</span>
+                        <strong>{hadirCount}</strong>
+                      </div>
+                      <div className="msh-stat tidak">
+                        <span>Tidak</span>
+                        <strong>{tidakHadirCount}</strong>
+                      </div>
+                      <div className="msh-stat persen">
+                        <span>%</span>
+                        <strong>{pct}%</strong>
+                      </div>
+                    </div>
+                    <div className="msh-actions">
+                      <button
+                        type="button"
+                        className="btn-sm btn-outline"
+                        onClick={() => handleExportSessionExcel(s.date)}
                       >
-                        {tidakHadirCount}
-                      </td>
-                      <td
-                        style={{
-                          padding: '10px 12px',
-                          textAlign: 'center',
-                          fontWeight: 700,
-                          color: 'var(--leaf-green)',
-                          fontFamily: 'var(--font-mono)',
-                        }}
+                        <FileSpreadsheet size={13} />
+                        <span>Excel</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-sm btn-outline"
+                        onClick={() => handlePrintSessionPdf(s.date)}
+                        disabled={isGeneratingPdf}
                       >
-                        {pct}%
-                      </td>
-                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                        {s.isLocked ? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              padding: '3px 8px',
-                              borderRadius: '20px',
-                              background: '#D1FAE5',
-                              color: '#065F46',
-                              fontSize: '0.72rem',
-                              fontWeight: 600,
-                            }}
-                          >
-                            <Lock size={11} />
-                            <span>Dipatenkan</span>
-                          </span>
-                        ) : (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              padding: '3px 8px',
-                              borderRadius: '20px',
-                              background: '#FEF3C7',
-                              color: '#92400E',
-                              fontSize: '0.72rem',
-                              fontWeight: 600,
-                            }}
-                          >
-                            <Clock size={11} />
-                            <span>Terbuka/Draf</span>
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                        <div style={{ display: 'inline-flex', gap: 5, flexWrap: 'wrap', justifyContent: 'center' }}>
-                          <motion.button
-                            className="btn-sm btn-outline"
-                            style={{ padding: '4px 8px', fontSize: '0.72rem' }}
-                            onClick={() => handleExportSessionExcel(s.date)}
-                            title={`Unduh Excel Rekap Sesi ${s.date} (Seluruh Direktori)`}
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                          >
-                            <FileSpreadsheet size={12} />
-                            <span>Excel</span>
-                          </motion.button>
-                          <motion.button
-                            className="btn-sm btn-outline"
-                            style={{ padding: '4px 8px', fontSize: '0.72rem' }}
-                            onClick={() => handlePrintSessionPdf(s.date)}
-                            disabled={isGeneratingPdf}
-                            title={`Cetak PDF Rekap Sesi ${s.date} (Seluruh Direktori)`}
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                          >
-                            <Printer size={12} />
-                            <span>PDF</span>
-                          </motion.button>
-                          <motion.button
-                            className="btn-sm btn-outline"
-                            style={{ padding: '4px 8px', fontSize: '0.72rem', borderColor: 'var(--leaf-green)', color: 'var(--primary-forest)' }}
-                            onClick={() => handleSyncSessionDate(s.date)}
-                            title={`Sinkronkan Sesi ${s.date} ke semua direktori`}
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                          >
-                            <RefreshCw size={12} />
-                            <span>Sinkron</span>
-                          </motion.button>
-                        </div>
-                      </td>
-                    </motion.tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <Printer size={13} />
+                        <span>PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-sm btn-outline"
+                        style={{ borderColor: 'var(--leaf-green)', color: 'var(--primary-forest)' }}
+                        onClick={() => handleSyncSessionDate(s.date)}
+                      >
+                        <RefreshCw size={13} />
+                        <span>Sinkron</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </motion.div>
 

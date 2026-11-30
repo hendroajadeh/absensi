@@ -187,9 +187,9 @@ export default function DirektoriPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div>
-              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--primary-forest)', margin: 0 }}>
+          <div className="direktori-detail-header">
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--primary-forest)', margin: 0, wordBreak: 'break-word' }}>
                 {currentDir.name}
               </h2>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
@@ -197,7 +197,7 @@ export default function DirektoriPage() {
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div className="direktori-detail-actions">
               <motion.button
                 className="btn-sm btn-outline"
                 onClick={() => {
@@ -247,7 +247,7 @@ export default function DirektoriPage() {
         </div>
 
         <motion.button
-          className="btn-sm btn-forest"
+          className="btn-sm btn-forest direktori-add-btn"
           onClick={openAddMemberModal}
           whileHover={{ scale: 1.04, y: -1 }}
           whileTap={{ scale: 0.96 }}
@@ -302,7 +302,7 @@ export default function DirektoriPage() {
           {filteredMembers.map((member) => (
             <motion.div
               key={member.id}
-              className="participant-card glass-card scroll-reveal"
+              className="participant-card glass-card member-card-compact scroll-reveal"
               variants={{
                 hidden: { opacity: 0, y: 12 },
                 visible: { opacity: 1, y: 0, transition: { duration: 0.25 } },

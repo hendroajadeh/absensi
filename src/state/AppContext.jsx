@@ -822,6 +822,9 @@ export function AppProvider({ children }) {
   }, [state]);
 
   const showToast = useCallback((message, type = 'info', duration = 3500) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      return;
+    }
     const id = generateId();
     dispatch({ type: 'ADD_TOAST', payload: { id, message, type } });
     setTimeout(() => {
