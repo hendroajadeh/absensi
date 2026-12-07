@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../state/AppContext';
 import DirectorySwitcher from '../components/DirectorySwitcher';
 import ConfirmModal from '../components/ConfirmModal';
+import MemberAvatar from '../components/MemberAvatar';
 import { exportToExcel } from '../services/excelService';
 import { generatePDFReport } from '../services/pdfService';
 import {
@@ -31,7 +32,15 @@ import {
   User,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { formatDateShort, getTodayISO, computeSessionStats } from '../utils/helpers';
+import {
+  formatDateShort,
+  getTodayISO,
+  computeSessionStats,
+  getPhotoUrlCandidates,
+  getMemberPhotoUrl,
+  getMemberKelompok,
+  getMemberMotherName,
+} from '../utils/helpers';
 
 export default function AbsensiPage() {
   const { state, dispatch, showToast } = useApp();
@@ -47,7 +56,7 @@ export default function AbsensiPage() {
   const [modalSantriOpen, setModalSantriOpen] = useState(false);
   const [selectedSantri, setSelectedSantri] = useState(null);
   const [selectedSantriStatus, setSelectedSantriStatus] = useState('hadir');
-  const [imgError, setImgError] = useState(false);
+  const [photoCandidateIndex, setPhotoCandidateIndex] = useState(0);
 
   // Form states for new session
   const [sessionDate, setSessionDate] = useState(getTodayISO());
@@ -74,7 +83,8 @@ export default function AbsensiPage() {
     const nameMatch = (m.name || '').toLowerCase().includes(term);
     const idMatch = (m.nisn || '').toLowerCase().includes(term);
     const kelasMatch = (m.kelas || '').toLowerCase().includes(term);
-    return nameMatch || idMatch || kelasMatch;
+    const motherMatch = getMemberMotherName(m).toLowerCase().includes(term);
+    return nameMatch || idMatch || kelasMatch || motherMatch;
   });
 
   // Calculate live stats
@@ -366,69 +376,13 @@ export default function AbsensiPage() {
         : 'menunggu';
     setSelectedSantri(member);
     setSelectedSantriStatus(currentStatus === 'menunggu' ? 'hadir' : currentStatus);
-    setImgError(false);
+    setPhotoCandidateIndex(0);
     setModalSantriOpen(true);
   };
 
-  const getSantriPhotoUrl = (member) => {
-    if (!member) return null;
-    if (member.photo) return member.photo;
-    if (member.dataExcel) {
-      for (const [key, val] of Object.entries(member.dataExcel)) {
-        if (/^(url[\s_-]?foto|link[\s_-]?foto|foto|photo|gambar|image|pas[\s_-]?foto)$/i.test(key.trim()) && val) {
-          return String(val).trim();
-        }
-      }
-      for (const val of Object.values(member.dataExcel)) {
-        if (
-          typeof val === 'string' &&
-          (val.startsWith('http://') ||
-            val.startsWith('https://') ||
-            val.startsWith('data:image/') ||
-            /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(val))
-        ) {
-          return val.trim();
-        }
-      }
-    }
-    return null;
-  };
+  const getSantriPhotoUrl = (member) => getMemberPhotoUrl(member);
 
-  const getSantriKelompok = (member) => {
-    if (!member) return null;
-    if (member.kelompok && member.kelompok.trim()) {
-      const k = member.kelompok.trim().toLowerCase();
-      if (k.includes('banin') || k === 'l' || k.includes('laki')) return 'Banin';
-      if (k.includes('banat') || k === 'p' || k.includes('perempuan')) return 'Banat';
-      return member.kelompok.trim();
-    }
-    if (member.dataExcel) {
-      for (const [key, val] of Object.entries(member.dataExcel)) {
-        if (/^(kelompok|gender|jk|jenis[\s_-]?kelamin|kategori|grup|banin\/banat)$/i.test(key.trim()) && val) {
-          const v = String(val).trim().toLowerCase();
-          if (v.includes('banin') || v === 'l' || v.includes('laki')) return 'Banin';
-          if (v.includes('banat') || v === 'p' || v.includes('perempuan')) return 'Banat';
-          return String(val).trim();
-        }
-      }
-      for (const val of Object.values(member.dataExcel)) {
-        const v = String(val || '').trim().toLowerCase();
-        if (v === 'banin') return 'Banin';
-        if (v === 'banat') return 'Banat';
-      }
-    }
-    if (member.kelas) {
-      const k = member.kelas.trim().toLowerCase();
-      if (k === 'banin') return 'Banin';
-      if (k === 'banat') return 'Banat';
-    }
-    if (currentDir && currentDir.name) {
-      const dn = currentDir.name.toLowerCase();
-      if (dn.includes('banin')) return 'Banin';
-      if (dn.includes('banat')) return 'Banat';
-    }
-    return null;
-  };
+  const getSantriKelompok = (member) => getMemberKelompok(member, currentDir?.name || '');
 
   const getSantriKelas = (member) => {
     if (!member) return null;
@@ -479,7 +433,22 @@ export default function AbsensiPage() {
 
   const getStructuredSantriDetails = (member) => {
     if (!member) return [];
-    const data = member.dataExcel || {};
+
+    // Build effective data map from member.dataExcel, or directory's excelColumns, or reference format
+    const rawData = member.dataExcel && Object.keys(member.dataExcel).length > 0
+      ? member.dataExcel
+      : null;
+
+    const defaultColumns = currentDir?.excelColumns && currentDir.excelColumns.length > 0
+      ? currentDir.excelColumns
+      : ['Foto', 'Nama Santri', 'Kelas', 'TTL', 'Nama Ibu', 'Nama Bapak', 'No. Telp', 'Tahun Masuk', 'Alamat'];
+
+    const data = rawData
+      ? { ...rawData }
+      : defaultColumns.reduce((acc, col) => {
+          acc[col] = '';
+          return acc;
+        }, {});
 
     const isTrashOrDuplicate = (key, val) => {
       const k = key.trim().toUpperCase();
@@ -503,39 +472,46 @@ export default function AbsensiPage() {
     };
 
     const usedKeys = new Set();
-    const findValue = (patterns) => {
+    // Matches a column even when its cell value is empty, so empty columns still appear with '-'
+    const findColumn = (patterns) => {
       for (const pat of patterns) {
         for (const [k, v] of Object.entries(data)) {
-          if (pat.test(k.trim()) && v && String(v).trim()) {
-            return { key: k, value: String(v).trim() };
+          if (pat.test(k.trim())) {
+            const valStr = v !== undefined && v !== null ? String(v).trim() : '';
+            return { key: k, value: valStr };
           }
         }
       }
       return null;
     };
 
-    // 1. Tempat, Tgl Lahir
-    const ttlFound = findValue([/^(tempat[\s,._-]?tgl[\s._-]?lahir|ttl|tempat[\s,._-]?tanggal[\s._-]?lahir)$/i, /^(tempat[\s._-]?lahir)$/i]);
+    // 1. TTL / Tempat, Tgl Lahir
+    const ttlFound = findColumn([/^(ttl|tempat[\s,._-]?tgl[\s._-]?lahir|tempat[\s,._-]?tanggal[\s._-]?lahir)$/i, /^(tempat[\s._-]?lahir)$/i]);
+    let ttlLabel = 'TTL';
     let ttlVal = null;
     if (ttlFound) {
       usedKeys.add(ttlFound.key);
+      ttlLabel = ttlFound.key;
       ttlVal = ttlFound.value;
-      const tglFound = findValue([/^(tanggal[\s._-]?lahir|tgl[\s._-]?lahir)$/i]);
-      if (tglFound && !ttlVal.includes(tglFound.value)) {
-        usedKeys.add(tglFound.key);
-        ttlVal = `${ttlVal}, ${tglFound.value}`;
-      }
-    } else {
-      const tglFound = findValue([/^(tanggal[\s._-]?lahir|tgl[\s._-]?lahir)$/i]);
+      const tglFound = findColumn([/^(tanggal[\s._-]?lahir|tgl[\s._-]?lahir)$/i]);
       if (tglFound) {
         usedKeys.add(tglFound.key);
+        if (tglFound.value && !ttlVal.includes(tglFound.value)) {
+          ttlVal = ttlVal ? `${ttlVal}, ${tglFound.value}` : tglFound.value;
+        }
+      }
+    } else {
+      const tglFound = findColumn([/^(tanggal[\s._-]?lahir|tgl[\s._-]?lahir)$/i]);
+      if (tglFound) {
+        usedKeys.add(tglFound.key);
+        ttlLabel = 'TTL';
         ttlVal = tglFound.value;
       }
     }
 
     // 2. Tahun Masuk / Tahun Lulus
-    const tahunFound = findValue([/^(tahun[\s._-]?masuk|tahun[\s._-]?lulus|thn[\s._-]?masuk|thn[\s._-]?lulus|angkatan)$/i]);
-    let tahunLabel = 'Tahun Masuk / Lulus';
+    const tahunFound = findColumn([/^(tahun[\s._-]?masuk|tahun[\s._-]?lulus|thn[\s._-]?masuk|thn[\s._-]?lulus|angkatan)$/i]);
+    let tahunLabel = 'Tahun Masuk';
     let tahunVal = null;
     if (tahunFound) {
       usedKeys.add(tahunFound.key);
@@ -543,70 +519,66 @@ export default function AbsensiPage() {
       tahunVal = tahunFound.value;
     }
 
-    // 3. Tingkat Bacaan / Capaian
-    const bacaanFound = findValue([/^(tingkat[\s._-]?bacaan|capaian|tingkat|jilid|juz|bacaan)$/i]);
-    let bacaanLabel = 'Tingkat Bacaan / Capaian';
-    let bacaanVal = null;
-    if (bacaanFound) {
-      usedKeys.add(bacaanFound.key);
-      bacaanLabel = bacaanFound.key;
-      bacaanVal = bacaanFound.value;
-    }
+    // 3. Nama Ibu & Nama Bapak (acuan format final), serta Nama Wali Murid (kompatibilitas lama)
+    const ibuFound = findColumn([/^(nama[\s._-]?ibu|ibu)$/i]);
+    const bapakFound = findColumn([/^(nama[\s._-]?bapak|nama[\s._-]?ayah|bapak|ayah)$/i]);
+    const waliFound = findColumn([/^(nama[\s._-]?wali[\s._-]?murid|nama[\s._-]?wali|wali|orang[\s._-]?tua)$/i]);
+    if (ibuFound) usedKeys.add(ibuFound.key);
+    if (bapakFound) usedKeys.add(bapakFound.key);
+    if (waliFound) usedKeys.add(waliFound.key);
 
-    // 4. Status / Keaktifan
-    const statusFound = findValue([/^(status|keaktifan|status[\s._-]?santri|status[\s._-]?alumni)$/i]);
-    let statusLabel = 'Status / Keaktifan';
-    let statusVal = null;
-    if (statusFound) {
-      usedKeys.add(statusFound.key);
-      statusLabel = statusFound.key;
-      statusVal = statusFound.value;
-    }
+    // 4. Tingkat Bacaan / Capaian (jika kolom ada)
+    const bacaanFound = findColumn([/^(tingkat[\s._-]?bacaan|capaian|tingkat|jilid|juz|bacaan)$/i]);
+    if (bacaanFound) usedKeys.add(bacaanFound.key);
 
-    // 5. Nama Wali Murid
-    const waliFound = findValue([/^(nama[\s._-]?wali[\s._-]?murid|nama[\s._-]?wali|wali|orang[\s._-]?tua|ayah|ibu)$/i]);
-    let waliLabel = 'Nama Wali Murid';
-    let waliVal = null;
-    if (waliFound) {
-      usedKeys.add(waliFound.key);
-      waliLabel = waliFound.key;
-      waliVal = waliFound.value;
-    }
+    // 5. Status / Keaktifan (jika kolom ada)
+    const statusFound = findColumn([/^(status|keaktifan|status[\s._-]?santri|status[\s._-]?alumni)$/i]);
+    if (statusFound) usedKeys.add(statusFound.key);
 
-    // 6. No. WA
-    const waFound = findValue([/^(no[\s._-]?wa|whatsapp|no[\s._-]?hp|no[\s._-]?telp|telepon|kontak)$/i]);
-    let waLabel = 'No. WA';
-    let waVal = null;
-    if (waFound) {
-      usedKeys.add(waFound.key);
-      waLabel = waFound.key;
-      waVal = waFound.value;
-    }
+    // 6. No. Telp / No. WA
+    const waFound = findColumn([/^(no[\s._-]?telp|no[\s._-]?wa|whatsapp|no[\s._-]?hp|telepon|kontak)$/i]);
+    if (waFound) usedKeys.add(waFound.key);
 
     // 7. Alamat / Domisili
-    const alamatFound = findValue([/^(alamat|domisili|alamat[\s._-]?rumah|asal[\s._-]?daerah|kota)$/i]);
-    let alamatLabel = 'Alamat / Domisili';
-    let alamatVal = null;
-    if (alamatFound) {
-      usedKeys.add(alamatFound.key);
-      alamatLabel = alamatFound.key;
-      alamatVal = alamatFound.value;
-    }
+    const alamatFound = findColumn([/^(alamat|domisili|alamat[\s._-]?rumah|asal[\s._-]?daerah|kota)$/i]);
+    if (alamatFound) usedKeys.add(alamatFound.key);
 
     const items = [];
-    if (ttlVal) items.push({ label: 'Tempat, Tgl Lahir', value: ttlVal, type: 'text' });
-    if (tahunVal) items.push({ label: tahunLabel, value: tahunVal, type: 'text' });
-    if (bacaanVal) items.push({ label: bacaanLabel, value: bacaanVal, type: 'text' });
-    if (statusVal) items.push({ label: statusLabel, value: statusVal, type: 'status' });
-    if (waliVal) items.push({ label: waliLabel, value: waliVal, type: 'text' });
-    if (waVal) items.push({ label: waLabel, value: waVal, type: 'wa' });
-    if (alamatVal) items.push({ label: alamatLabel, value: alamatVal, type: 'alamat', isFullSpan: true });
+    if (ttlFound || ttlVal !== null) {
+      items.push({ label: ttlLabel, value: ttlVal || '-', type: 'text' });
+    }
+    if (tahunFound) {
+      items.push({ label: tahunLabel, value: tahunVal || '-', type: 'text' });
+    }
+    if (ibuFound) {
+      items.push({ label: ibuFound.key, value: ibuFound.value || '-', type: 'text' });
+    }
+    if (bapakFound) {
+      items.push({ label: bapakFound.key, value: bapakFound.value || '-', type: 'text' });
+    }
+    if (waliFound) {
+      items.push({ label: waliFound.key, value: waliFound.value || '-', type: 'text' });
+    }
+    if (bacaanFound) {
+      items.push({ label: bacaanFound.key, value: bacaanFound.value || '-', type: 'text' });
+    }
+    if (statusFound) {
+      items.push({ label: statusFound.key, value: statusFound.value || '-', type: 'status' });
+    }
+    if (waFound) {
+      items.push({ label: waFound.key, value: waFound.value || '-', type: 'wa' });
+    }
 
-    // Additional custom Excel fields that haven't been used or excluded
+    // Additional custom Excel columns (preserve '-' if empty!)
     for (const [key, val] of Object.entries(data)) {
-      if (!usedKeys.has(key) && !isTrashOrDuplicate(key, val) && val && String(val).trim()) {
-        items.push({ label: key, value: String(val).trim(), type: 'text' });
+      if (!usedKeys.has(key) && !isTrashOrDuplicate(key, val)) {
+        const valStr = val !== undefined && val !== null ? String(val).trim() : '';
+        items.push({ label: key, value: valStr || '-', type: 'text' });
       }
+    }
+
+    if (alamatFound) {
+      items.push({ label: alamatFound.key, value: alamatFound.value || '-', type: 'alamat', isFullSpan: true });
     }
 
     if (items.length === 0) {
@@ -990,25 +962,38 @@ export default function AbsensiPage() {
               <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 10 }}>
                 Daftar Peserta Terdaftar ({members.length}):
               </div>
-              {members.slice(0, 10).map((m) => (
-                <motion.div
-                  key={m.id}
-                  className="participant-card glass-card"
-                  style={{ opacity: 0.85 }}
-                  whileHover={{ y: -2, opacity: 1 }}
-                >
-                  <div className="participant-info">
-                    <div className="participant-name">{m.name}</div>
-                    <div className="participant-meta">
-                      {m.nisn ? `ID: ${m.nisn}` : 'ID: -'}
-                      {m.kelas ? ` • Kelas: ${m.kelas}` : ''}
+              {members.slice(0, 10).map((m) => {
+                const motherName = getMemberMotherName(m);
+                return (
+                  <motion.div
+                    key={m.id}
+                    className="participant-card glass-card"
+                    style={{ opacity: 0.9 }}
+                    whileHover={{ y: -2, opacity: 1 }}
+                  >
+                    <div
+                      className="participant-info"
+                      onClick={() => handleOpenSantriDetail(m)}
+                      title="Klik untuk melihat detail santri"
+                    >
+                      <MemberAvatar member={m} directoryName={currentDir?.name || ''} size="md" />
+                      <div className="participant-text-col">
+                        <div className="participant-name">
+                          <span className="participant-name-text">{m.name}</span>
+                          <span className="badge-detail">Detail ↗</span>
+                        </div>
+                        <div className="participant-meta">
+                          Nama Ibu: {motherName || '-'}
+                          {m.kelas ? ` • ${m.kelas}` : ''}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', padding: '4px 10px', background: '#F3F4F6', borderRadius: 20 }}>
-                    Perlu Sesi Baru
-                  </span>
-                </motion.div>
-              ))}
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', padding: '4px 10px', background: '#F3F4F6', borderRadius: 20, flexShrink: 0 }}>
+                      Perlu Sesi Baru
+                    </span>
+                  </motion.div>
+                );
+              })}
               {members.length > 10 && (
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: 8 }}>
                   dan {members.length - 10} peserta lainnya...
@@ -1117,7 +1102,7 @@ export default function AbsensiPage() {
               <Search size={16} className="search-icon" />
               <input
                 type="text"
-                placeholder="Cari nama, ID/NISN, atau kelas..."
+                placeholder="Cari nama santri, nama ibu, atau kelas..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -1243,13 +1228,16 @@ export default function AbsensiPage() {
                     onClick={() => handleOpenSantriDetail(member)}
                     title="Klik nama santri untuk melihat data lengkap & konfirmasi absen"
                   >
-                    <div className="participant-name">
-                      <span className="participant-name-text">{member.name}</span>
-                      <span className="badge-detail">Detail ↗</span>
-                    </div>
-                    <div className="participant-meta">
-                      {member.nisn ? `ID: ${member.nisn}` : 'ID: -'}
-                      {member.kelas ? ` • Kelas: ${member.kelas}` : ''}
+                    <MemberAvatar member={member} directoryName={currentDir?.name || ''} size="md" />
+                    <div className="participant-text-col">
+                      <div className="participant-name">
+                        <span className="participant-name-text">{member.name}</span>
+                        <span className="badge-detail">Detail ↗</span>
+                      </div>
+                      <div className="participant-meta">
+                        Nama Ibu: {getMemberMotherName(member) || '-'}
+                        {member.kelas ? ` • ${member.kelas}` : ''}
+                      </div>
                     </div>
                   </div>
 
@@ -1761,7 +1749,9 @@ export default function AbsensiPage() {
 
       {/* Modal Detail Data Santri & Konfirmasi Absen */}
       {modalSantriOpen && selectedSantri && (() => {
-        const photoUrl = getSantriPhotoUrl(selectedSantri);
+        const rawPhotoUrl = getSantriPhotoUrl(selectedSantri);
+        const photoCandidates = getPhotoUrlCandidates(rawPhotoUrl);
+        const photoUrl = photoCandidates[photoCandidateIndex] || null;
         const kelompok = getSantriKelompok(selectedSantri);
         const realKelas = getSantriKelas(selectedSantri);
         const santriId = getSantriId(selectedSantri);
@@ -1799,12 +1789,14 @@ export default function AbsensiPage() {
                 {/* Foto Profil Bulat di Tengah (-mt-12) - Overflow Bebas, Utuh Bulat */}
                 <div className="santri-modal-photo-wrapper">
                   <div className="santri-modal-photo-circle">
-                    {photoUrl && !imgError ? (
+                    {photoUrl ? (
                       <img
+                        key={photoUrl}
                         src={photoUrl}
                         alt={selectedSantri.name}
                         className="santri-modal-img"
-                        onError={() => setImgError(true)}
+                        referrerPolicy="no-referrer"
+                        onError={() => setPhotoCandidateIndex((idx) => idx + 1)}
                       />
                     ) : (
                       <div
@@ -1895,7 +1887,7 @@ export default function AbsensiPage() {
                       >
                         <div className="detail-cell-label">{item.label}</div>
                         <div className="detail-cell-value">
-                          {item.type === 'status' ? (
+                          {item.type === 'status' && item.value && item.value !== '-' ? (
                             <span
                               className={`detail-status-pill ${
                                 item.value.toLowerCase().includes('aktif')
@@ -1909,7 +1901,7 @@ export default function AbsensiPage() {
                             </span>
                           ) : item.type === 'wa' ? (
                             <span className="detail-wa-text">
-                              {item.value}
+                              {item.value || '-'}
                             </span>
                           ) : (
                             <span>{item.value || '-'}</span>

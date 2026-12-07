@@ -13,8 +13,10 @@ import {
   Info,
   HelpCircle,
   ArrowRight,
+  Download,
 } from 'lucide-react';
 import { parseDriveLink, fetchFileFromDrive } from '../services/driveService';
+import { downloadExcelTemplate } from '../services/excelService';
 
 export default function DataSourceModal({
   isOpen,
@@ -210,11 +212,33 @@ export default function DataSourceModal({
                 </div>
               </div>
 
-              <div className="data-source-note-box">
-                <Info size={14} className="shrink-0" />
-                <span>
-                  File akan langsung diproses di browser Anda. Tidak ada data yang dikirim ke server pihak ketiga.
-                </span>
+              <div className="data-source-note-box" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  <Info size={14} className="shrink-0" style={{ marginTop: 2 }} />
+                  <span>
+                    Acuan kolom Excel: <strong>Foto, Nama Santri, Kelas, TTL, Nama Ibu, Nama Bapak, No. Telp, Tahun Masuk, Alamat</strong>. Kolom kosong otomatis tampil <strong>-</strong>.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => downloadExcelTemplate()}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: 'var(--primary-forest)',
+                    background: 'rgba(27, 67, 50, 0.08)',
+                    padding: '5px 10px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(27, 67, 50, 0.16)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Download size={13} />
+                  <span>Unduh Template Acuan (.xlsx)</span>
+                </button>
               </div>
             </div>
           )}

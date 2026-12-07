@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useApp } from '../state/AppContext';
 import DirectorySwitcher from '../components/DirectorySwitcher';
 import ConfirmModal from '../components/ConfirmModal';
+import MemberAvatar from '../components/MemberAvatar';
+import { getMemberMotherName } from '../utils/helpers';
 import {
   FolderPlus,
   UserPlus,
@@ -33,6 +35,13 @@ export default function DirektoriPage() {
   const [memberNisn, setMemberNisn] = useState('');
   const [memberName, setMemberName] = useState('');
   const [memberKelas, setMemberKelas] = useState('');
+  const [memberTtl, setMemberTtl] = useState('');
+  const [memberIbu, setMemberIbu] = useState('');
+  const [memberBapak, setMemberBapak] = useState('');
+  const [memberTelp, setMemberTelp] = useState('');
+  const [memberTahunMasuk, setMemberTahunMasuk] = useState('');
+  const [memberAlamat, setMemberAlamat] = useState('');
+  const [memberPhoto, setMemberPhoto] = useState('');
 
   const currentDir = directories.find((d) => d.id === activeDirectoryId) || directories[0];
   const members = currentDir ? currentDir.members || [] : [];
@@ -42,7 +51,8 @@ export default function DirektoriPage() {
     const nameMatch = (m.name || '').toLowerCase().includes(term);
     const idMatch = (m.nisn || '').toLowerCase().includes(term);
     const kelasMatch = (m.kelas || '').toLowerCase().includes(term);
-    return nameMatch || idMatch || kelasMatch;
+    const motherMatch = getMemberMotherName(m).toLowerCase().includes(term);
+    return nameMatch || idMatch || kelasMatch || motherMatch;
   });
 
   // Directory handlers
@@ -85,12 +95,31 @@ export default function DirektoriPage() {
     showToast(`Direktori "${name}" telah dihapus.`, 'info');
   };
 
+  const getExcelField = (member, patterns) => {
+    if (!member || !member.dataExcel) return '';
+    for (const pat of patterns) {
+      for (const [k, v] of Object.entries(member.dataExcel)) {
+        if (pat.test(k.trim()) && v !== undefined && v !== null) {
+          return String(v).trim();
+        }
+      }
+    }
+    return '';
+  };
+
   // Member handlers
   const openAddMemberModal = () => {
     setEditingMember(null);
     setMemberNisn('');
     setMemberName('');
     setMemberKelas('');
+    setMemberTtl('');
+    setMemberIbu('');
+    setMemberBapak('');
+    setMemberTelp('');
+    setMemberTahunMasuk('');
+    setMemberAlamat('');
+    setMemberPhoto('');
     setModalMemberOpen(true);
   };
 
@@ -99,6 +128,13 @@ export default function DirektoriPage() {
     setMemberNisn(member.nisn || '');
     setMemberName(member.name || '');
     setMemberKelas(member.kelas || '');
+    setMemberTtl(getExcelField(member, [/^(ttl|tempat[\s,._-]?tgl[\s._-]?lahir|tempat[\s,._-]?tanggal[\s._-]?lahir)$/i]));
+    setMemberIbu(getExcelField(member, [/^(nama[\s._-]?ibu|ibu)$/i]));
+    setMemberBapak(getExcelField(member, [/^(nama[\s._-]?bapak|nama[\s._-]?ayah|bapak|ayah)$/i]));
+    setMemberTelp(getExcelField(member, [/^(no[\s._-]?telp|no[\s._-]?wa|whatsapp|no[\s._-]?hp|telepon)$/i]));
+    setMemberTahunMasuk(getExcelField(member, [/^(tahun[\s._-]?masuk|tahun[\s._-]?lulus|angkatan)$/i]));
+    setMemberAlamat(getExcelField(member, [/^(alamat|domisili)$/i]));
+    setMemberPhoto(member.photo || getExcelField(member, [/^(foto|url[\s._-]?foto|link[\s._-]?foto|photo)$/i]));
     setModalMemberOpen(true);
   };
 
@@ -106,9 +142,23 @@ export default function DirektoriPage() {
     e.preventDefault();
     if (!currentDir) return;
     if (!memberName.trim()) {
-      showToast('Nama lengkap wajib diisi.', 'warning');
+      showToast('Nama santri wajib diisi.', 'warning');
       return;
     }
+
+    const baseDataExcel = editingMember && editingMember.dataExcel ? { ...editingMember.dataExcel } : {};
+    const updatedDataExcel = {
+      ...baseDataExcel,
+      Foto: memberPhoto.trim(),
+      'Nama Santri': memberName.trim(),
+      Kelas: memberKelas.trim(),
+      TTL: memberTtl.trim(),
+      'Nama Ibu': memberIbu.trim(),
+      'Nama Bapak': memberBapak.trim(),
+      'No. Telp': memberTelp.trim(),
+      'Tahun Masuk': memberTahunMasuk.trim(),
+      Alamat: memberAlamat.trim(),
+    };
 
     if (editingMember) {
       dispatch({
@@ -120,6 +170,8 @@ export default function DirektoriPage() {
             nisn: memberNisn.trim(),
             name: memberName.trim(),
             kelas: memberKelas.trim(),
+            photo: memberPhoto.trim() || null,
+            dataExcel: updatedDataExcel,
           },
         },
       });
@@ -133,6 +185,8 @@ export default function DirektoriPage() {
             nisn: memberNisn.trim(),
             name: memberName.trim(),
             kelas: memberKelas.trim(),
+            photo: memberPhoto.trim() || null,
+            dataExcel: updatedDataExcel,
           },
         },
       });
@@ -240,7 +294,7 @@ export default function DirektoriPage() {
           <Search size={16} className="search-icon" />
           <input
             type="text"
-            placeholder="Cari anggota berdasarkan nama, ID, atau kelas..."
+            placeholder="Cari anggota berdasarkan nama, nama ibu, atau kelas..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -310,11 +364,16 @@ export default function DirektoriPage() {
               whileHover={{ y: -2, boxShadow: '0 6px 20px rgba(27,67,50,0.08)' }}
               transition={{ duration: 0.15 }}
             >
-              <div className="participant-info">
-                <div className="participant-name">{member.name}</div>
-                <div className="participant-meta">
-                  {member.nisn ? `ID/NISN: ${member.nisn}` : 'ID: -'}
-                  {member.kelas ? ` • Kelas: ${member.kelas}` : ''}
+              <div className="participant-info" style={{ cursor: 'default' }}>
+                <MemberAvatar member={member} directoryName={currentDir?.name || ''} size="md" />
+                <div className="participant-text-col">
+                  <div className="participant-name">
+                    <span className="participant-name-text">{member.name}</span>
+                  </div>
+                  <div className="participant-meta">
+                    Nama Ibu: {getMemberMotherName(member) || '-'}
+                    {member.kelas ? ` • ${member.kelas}` : ''}
+                  </div>
                 </div>
               </div>
 
@@ -458,36 +517,113 @@ export default function DirektoriPage() {
             </h3>
             <form onSubmit={handleSaveMember}>
               <div className="form-group">
-                <label>Nama Lengkap *</label>
+                <label>Nama Santri *</label>
                 <input
                   type="text"
                   required
-                  placeholder="Nama lengkap peserta"
+                  placeholder="Nama lengkap santri / alumni"
                   value={memberName}
                   onChange={(e) => setMemberName(e.target.value)}
                   autoFocus
                 />
               </div>
 
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label>Kelas</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: Kelas Iqro / Alumni (2022)"
+                    value={memberKelas}
+                    onChange={(e) => setMemberKelas(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Tahun Masuk</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: 2024"
+                    value={memberTahunMasuk}
+                    onChange={(e) => setMemberTahunMasuk(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label>TTL</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: Jakarta, 19 Mei 2016"
+                    value={memberTtl}
+                    onChange={(e) => setMemberTtl(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>No. Telp</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: 0812-0001-0101"
+                    value={memberTelp}
+                    onChange={(e) => setMemberTelp(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label>Nama Ibu</label>
+                  <input
+                    type="text"
+                    placeholder="Kosongkan jika tidak ada"
+                    value={memberIbu}
+                    onChange={(e) => setMemberIbu(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Nama Bapak</label>
+                  <input
+                    type="text"
+                    placeholder="Kosongkan jika tidak ada"
+                    value={memberBapak}
+                    onChange={(e) => setMemberBapak(e.target.value)}
+                  />
+                </div>
+              </div>
+
               <div className="form-group">
-                <label>ID / NISN (Teks)</label>
+                <label>Alamat</label>
                 <input
                   type="text"
-                  placeholder="Contoh: 0012345678 (nol di depan terjaga)"
-                  value={memberNisn}
-                  onChange={(e) => setMemberNisn(e.target.value)}
+                  placeholder="Contoh: Jl. Luar Batang I No. 08, Penjaringan"
+                  value={memberAlamat}
+                  onChange={(e) => setMemberAlamat(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label>Kelas / Keterangan</label>
+                <label>URL Foto / Link Google Drive (Opsional)</label>
                 <input
                   type="text"
-                  placeholder="Contoh: Tingkat Ula / Wali Murid Kelas A"
-                  value={memberKelas}
-                  onChange={(e) => setMemberKelas(e.target.value)}
+                  placeholder="https://drive.google.com/file/d/... (kosongkan jika tidak ada)"
+                  value={memberPhoto}
+                  onChange={(e) => setMemberPhoto(e.target.value)}
                 />
               </div>
+
+              {memberNisn && (
+                <div className="form-group">
+                  <label>ID / NISN</label>
+                  <input
+                    type="text"
+                    value={memberNisn}
+                    onChange={(e) => setMemberNisn(e.target.value)}
+                  />
+                </div>
+              )}
 
               <div className="modal-actions">
                 <motion.button

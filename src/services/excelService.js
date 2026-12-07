@@ -47,6 +47,8 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
           type: 'array',
           raw: false, // interprets numbers/strings with formatting
           cellText: true,
+          cellFormula: true,
+          sheetStubs: true,
         });
 
         if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
@@ -54,10 +56,25 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
           return;
         }
 
-        // Filter out summary/rekap sheets
-        const dirSheetNames = workbook.SheetNames.filter(
-          (name) => !name.startsWith('_') && !name.toLowerCase().includes('rekap')
-        );
+        // Filter out summary/rekap and helper/reference sheets
+        const isHelperOrSummarySheet = (name) => {
+          const lower = name.trim().toLowerCase();
+          return (
+            lower.startsWith('_') ||
+            lower.includes('rekap') ||
+            lower === 'keterangan' ||
+            lower.startsWith('referensi') ||
+            lower === 'catatan' ||
+            lower === 'petunjuk'
+          );
+        };
+
+        let dirSheetNames = workbook.SheetNames.filter((name) => !isHelperOrSummarySheet(name));
+        if (dirSheetNames.length === 0) {
+          dirSheetNames = workbook.SheetNames.filter(
+            (name) => !name.startsWith('_') && !name.toLowerCase().includes('rekap')
+          );
+        }
 
         if (dirSheetNames.length === 0) {
           reject(
@@ -72,11 +89,12 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
 
         for (const sheetName of dirSheetNames) {
           const sheet = workbook.Sheets[sheetName];
-          // Read as array of arrays, forcing cells to string to preserve leading zeros
+          // Read as array of arrays starting at row 0 so row index matches sheet cell coordinates
           const rows = XLSX.utils.sheet_to_json(sheet, {
             header: 1,
             raw: false,
             defval: '',
+            range: 0,
           });
 
           if (!rows || rows.length === 0) {
@@ -89,30 +107,35 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
             continue;
           }
 
-          // Search up to row 25 for header row containing NISN / ID / NAMA / NO
+          // Search up to row 25 for header row matching Data_Dummy_Santri_Format_Final.xlsx or legacy exports
           let headerRowIndex = -1;
           for (let r = 0; r < Math.min(rows.length, 25); r++) {
             const row = rows[r] || [];
-            const joined = row.slice(0, 6).map(c => String(c || '').trim().toUpperCase()).join(' ');
+            const joined = row.slice(0, 9).map(c => String(c || '').trim().toUpperCase()).join(' ');
             if (
-              (joined.includes('NISN') || joined.includes('ID')) &&
-              (joined.includes('NAMA') || joined.includes('KELAS') || joined.includes('NO'))
+              joined.includes('NAMA SANTRI') ||
+              joined.includes('NAMA ALUMNI') ||
+              joined.includes('NAMA LENGKAP') ||
+              joined.includes('NAMA PESERTA')
             ) {
               headerRowIndex = r;
               break;
             }
-            if (joined.includes('NAMA LENGKAP') || joined.includes('NAMA PESERTA')) {
+            if (
+              (joined.includes('NISN') || joined.includes('ID') || joined.includes('NAMA')) &&
+              (joined.includes('KELAS') || joined.includes('TTL') || joined.includes('ALAMAT') || joined.includes('FOTO') || joined.includes('NO'))
+            ) {
               headerRowIndex = r;
               break;
             }
           }
 
           if (headerRowIndex === -1) {
-            // Fallback: look for row with 'NO' or 'ID' in column 0 or 1
+            // Fallback: look for row with 'NO', 'ID', 'NISN', or 'FOTO' in column 0 or 1
             for (let r = 0; r < Math.min(rows.length, 10); r++) {
               const c0 = String(rows[r][0] || '').trim().toUpperCase();
               const c1 = String(rows[r][1] || '').trim().toUpperCase();
-              if (c0.includes('ID') || c0.includes('NISN') || c0.includes('NO') || c1.includes('ID') || c1.includes('NISN')) {
+              if (c0.includes('ID') || c0.includes('NISN') || c0 === 'NO' || c0 === 'FOTO' || c1.includes('ID') || c1.includes('NISN') || c1.includes('NAMA')) {
                 headerRowIndex = r;
                 break;
               }
@@ -125,7 +148,7 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
 
           const headerRow = rows[headerRowIndex] || [];
 
-          // Detect column positions
+          // Detect column positions (supporting Data_Dummy_Santri_Format_Final.xlsx & legacy exports)
           let noCol = -1;
           let nisnCol = -1;
           let nameCol = -1;
@@ -137,9 +160,18 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
             const val = String(headerRow[c] || '').trim().toUpperCase();
             if ((val === 'NO' || val === 'NO.' || val === 'NOMOR') && noCol === -1) {
               noCol = c;
-            } else if ((val.includes('NISN') || val.includes('ID') || val.includes('NOMOR INDUK')) && nisnCol === -1) {
+            } else if ((val.includes('NISN') || val === 'ID' || val.includes('ID ') || val.includes(' ID') || val.includes('NOMOR INDUK') || val.includes('NO INDUK') || val === 'NIS') && nisnCol === -1) {
               nisnCol = c;
-            } else if ((val.includes('NAMA') || val.includes('PESERTA') || val.includes('MEMBER')) && nameCol === -1) {
+            } else if (
+              (val.includes('NAMA SANTRI') ||
+                val.includes('NAMA LENGKAP') ||
+                val.includes('NAMA ALUMNI') ||
+                val.includes('NAMA PESERTA') ||
+                val === 'NAMA' ||
+                val === 'PESERTA' ||
+                val === 'MEMBER') &&
+              nameCol === -1
+            ) {
               nameCol = c;
             } else if ((val.includes('KELOMPOK') || val.includes('GENDER') || val === 'JK' || val === 'BANIN/BANAT') && kelompokCol === -1) {
               kelompokCol = c;
@@ -150,19 +182,20 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
             }
           }
 
-          // Fallbacks if not explicitly identified
+          // Fallbacks only if neither NISN nor Name was explicitly found
           if (nisnCol === -1 && nameCol === -1) {
             if (noCol === 0) {
               nisnCol = 1;
               nameCol = 2;
               kelasCol = 3;
+            } else if (photoCol === 0) {
+              nameCol = 1;
+              kelasCol = 2;
             } else {
               nisnCol = 0;
               nameCol = 1;
               kelasCol = 2;
             }
-          } else if (nisnCol === -1 && nameCol !== -1) {
-            nisnCol = nameCol > 0 ? nameCol - 1 : 0;
           } else if (nameCol === -1 && nisnCol !== -1) {
             nameCol = nisnCol + 1;
           }
@@ -212,6 +245,51 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
             );
           };
 
+          // Helper to check if a column is a profile/metadata column (not a session date column)
+          const isProfileColumn = (title) => {
+            const upper = String(title || '').trim().toUpperCase();
+            if (!upper) return false;
+            return (
+              upper === 'NO' ||
+              upper === 'NO.' ||
+              upper === 'NOMOR' ||
+              upper.includes('FOTO') ||
+              upper.includes('PHOTO') ||
+              upper.includes('GAMBAR') ||
+              upper.includes('NAMA') ||
+              upper.includes('KELAS') ||
+              upper.includes('KELOMPOK') ||
+              upper.includes('TTL') ||
+              upper.includes('LAHIR') ||
+              upper.includes('IBU') ||
+              upper.includes('BAPAK') ||
+              upper.includes('AYAH') ||
+              upper.includes('WALI') ||
+              upper.includes('TELP') ||
+              upper.includes('HP') ||
+              upper.includes('WA') ||
+              upper.includes('KONTAK') ||
+              upper.includes('TAHUN') ||
+              upper.includes('ANGKATAN') ||
+              upper.includes('ALAMAT') ||
+              upper.includes('DOMISILI') ||
+              upper.includes('STATUS') ||
+              upper.includes('KEAKTIFAN') ||
+              upper.includes('BACAAN') ||
+              upper.includes('CAPAIAN')
+            );
+          };
+
+          const excelColumns = [];
+          for (let c = 0; c < headerRow.length; c++) {
+            const colTitle = String(headerRow[c] || '').trim();
+            if (!colTitle) continue;
+            if (isSummaryColumn(colTitle)) continue;
+            if (!excelColumns.includes(colTitle)) {
+              excelColumns.push(colTitle);
+            }
+          }
+
           // Parse sessions from columns >= firstSessionCol only if explicitly enabled
           const sessionMeta = [];
           if (parseSessions) {
@@ -219,8 +297,8 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
               const rawColHeader = String(headerRow[col] || '').trim();
               if (!rawColHeader) continue;
 
-              // Skip summary/rekap columns
-              if (isSummaryColumn(rawColHeader)) continue;
+              // Skip summary/rekap and profile columns
+              if (isSummaryColumn(rawColHeader) || isProfileColumn(rawColHeader)) continue;
 
               const dateStr = rawColHeader;
               const title = titleRowIndex !== -1 ? String(rows[titleRowIndex][col] || '').trim() : '';
@@ -243,20 +321,21 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
             const row = rows[r];
             if (!row || row.length === 0) continue;
 
-            // Check if row is a summary row or signature block
+            // Check if row is a summary row or signature block (do NOT skip valid Jakarta TTL/Alamat data!)
             const isFooterOrSummaryText = (text) => {
               const upper = String(text || '').trim().toUpperCase();
               return (
-                upper.includes('TOTAL') ||
+                upper.includes('TOTAL HADIR') ||
+                upper.includes('TOTAL TIDAK HADIR') ||
+                upper.includes('TOTAL KESELURUHAN') ||
                 upper.includes('RINGKASAN') ||
-                upper.includes('PERSENTASE') ||
+                upper.includes('PERSENTASE KEHADIRAN') ||
                 upper.includes('MENGETAHUI') ||
-                upper.includes('PIMPINAN') ||
-                upper.includes('PENGASUH') ||
+                upper.includes('PIMPINAN MAJLIS') ||
+                upper.includes('PENGASUH MAJLIS') ||
                 upper.includes('GURU PENGAMPU') ||
-                upper.includes('JAKARTA') ||
                 upper.includes('TANDA TANGAN') ||
-                upper.includes('CATATAN')
+                upper === 'TOTAL'
               );
             };
 
@@ -270,23 +349,42 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
             const kelompokRaw = kelompokCol >= 0 ? String(row[kelompokCol] || '').trim() : '';
             const kelasRaw = kelasCol >= 0 ? String(row[kelasCol] || '').trim() : '';
 
-            // Skip row if completely blank or clearly metadata
+            // Skip row if completely blank or clearly metadata / signature date line
             if (!nisnRaw && !nameRaw && !kelasRaw && !kelompokRaw) continue;
             if (isFooterOrSummaryText(nameRaw) || isFooterOrSummaryText(nisnRaw)) continue;
+            if (/^JAKARTA,/i.test(nameRaw) && !kelasRaw) continue;
 
-            // Capture all data columns from the Excel row for this member
+            // Capture ALL non-summary columns from the Excel row for this member (keeping '' for empty cells)
             const dataExcel = {};
             for (let c = 0; c < headerRow.length; c++) {
               const colTitle = String(headerRow[c] || '').trim();
               if (!colTitle) continue;
               if (isSummaryColumn(colTitle)) continue;
               const cellVal = row[c] !== undefined && row[c] !== null ? String(row[c]).trim() : '';
-              if (cellVal !== '') {
-                dataExcel[colTitle] = cellVal;
-              }
+              dataExcel[colTitle] = cellVal;
             }
 
             let photoRaw = photoCol >= 0 ? String(row[photoCol] || '').trim() : '';
+            if (photoCol >= 0 && (!photoRaw || (!photoRaw.startsWith('http') && !photoRaw.startsWith('data:image/')))) {
+              const cellRef = XLSX.utils.encode_cell({ r, c: photoCol });
+              const cellObj = sheet[cellRef];
+              let extractedFromCell = '';
+              if (cellObj && cellObj.l && cellObj.l.Target) {
+                extractedFromCell = String(cellObj.l.Target).trim();
+              } else if (cellObj && cellObj.f) {
+                const formulaUrlMatch = String(cellObj.f).match(/(?:HYPERLINK|IMAGE)\s*\(\s*["']([^"']+)["']/i);
+                if (formulaUrlMatch) {
+                  extractedFromCell = formulaUrlMatch[1].trim();
+                }
+              }
+              if (extractedFromCell) {
+                photoRaw = extractedFromCell;
+                const photoHeader = String(headerRow[photoCol] || '').trim();
+                if (photoHeader) {
+                  dataExcel[photoHeader] = photoRaw;
+                }
+              }
+            }
             if (!photoRaw) {
               for (let c = 0; c < row.length; c++) {
                 const cellStr = String(row[c] || '').trim();
@@ -302,6 +400,7 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
               }
             }
 
+            const cleanPhoto = photoRaw && photoRaw !== '-' ? photoRaw : null;
             const memberId = 'mem_' + generateId();
             const member = {
               id: memberId,
@@ -309,7 +408,7 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
               name: nameRaw || `Peserta ${members.length + 1}`,
               kelompok: kelompokRaw,
               kelas: kelasRaw,
-              photo: photoRaw || null,
+              photo: cleanPhoto,
               dataExcel: Object.keys(dataExcel).length > 0 ? dataExcel : null,
             };
             members.push(member);
@@ -345,6 +444,7 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
           directories.push({
             id: 'dir_' + generateId(),
             name: sheetName,
+            excelColumns,
             members,
             sessions: sessionMeta.map(({ colIndex, ...rest }) => rest),
           });
@@ -885,5 +985,64 @@ export function exportToExcel(directories, options = {}) {
   // Trigger browser download
   XLSX.writeFile(wb, filename);
 
+  return filename;
+}
+
+export function downloadExcelTemplate() {
+  const wb = XLSX.utils.book_new();
+  const headers = [
+    'Foto',
+    'Nama Santri',
+    'Kelas',
+    'TTL',
+    'Nama Ibu',
+    'Nama Bapak',
+    'No. Telp',
+    'Tahun Masuk',
+    'Alamat',
+  ];
+
+  const sheets = [
+    {
+      name: 'Santri Sore',
+      rows: [
+        headers,
+        ['', 'Contoh Santri Sore', 'Kelas Iqro', 'Jakarta, 19 Mei 2016', 'Ibu Wiwik', '', '0812-0001-0101', '2024', 'Jl. Luar Batang I No. 08, Penjaringan'],
+      ],
+    },
+    {
+      name: 'Santri Malam',
+      rows: [
+        headers,
+        ['', 'Contoh Santri Malam', 'Kelas Alquran', 'Jakarta, 18 September 2013', '', 'Bpk. Budi Santoso', '0813-0002-0201', '2023', 'Jl. Luar Batang VI No. 23, Penjaringan'],
+      ],
+    },
+    {
+      name: 'Alumni',
+      rows: [
+        headers,
+        ['', 'Contoh Alumni', 'Alumni (2022)', '', '', '', '0857-0003-0301', '', 'Luar Batang, Penjaringan, Jakarta Utara'],
+      ],
+    },
+  ];
+
+  sheets.forEach((s) => {
+    const ws = XLSX.utils.aoa_to_sheet(s.rows);
+    ws['!cols'] = [
+      { wch: 18 }, // Foto
+      { wch: 22 }, // Nama Santri
+      { wch: 20 }, // Kelas
+      { wch: 24 }, // TTL
+      { wch: 20 }, // Nama Ibu
+      { wch: 22 }, // Nama Bapak
+      { wch: 16 }, // No. Telp
+      { wch: 14 }, // Tahun Masuk
+      { wch: 40 }, // Alamat
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, s.name);
+  });
+
+  const filename = 'Template_Database_Santri_Format_Final.xlsx';
+  XLSX.writeFile(wb, filename);
   return filename;
 }

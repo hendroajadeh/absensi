@@ -45,7 +45,7 @@ export default function Welcome() {
 
   const handleCreateNew = () => {
     dispatch({ type: 'CREATE_NEW_DATABASE' });
-    showToast('Database baru berhasil dibuat dengan Direktori Murid & Wali Murid.', 'success');
+    showToast('Database baru berhasil dibuat dengan direktori Santri Sore, Santri Malam, & Alumni.', 'success');
   };
 
   return (

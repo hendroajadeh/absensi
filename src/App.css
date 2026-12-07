@@ -673,6 +673,72 @@ html.lenis, html.lenis body {
   flex: 1;
   min-width: 0;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.participant-text-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.member-avatar-circle {
+  border-radius: 9999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 8px rgba(27, 67, 50, 0.14);
+  background: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.member-avatar-md {
+  width: 42px;
+  height: 42px;
+}
+
+.member-avatar-sm {
+  width: 36px;
+  height: 36px;
+}
+
+.member-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.member-avatar-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.member-avatar-fallback.banin {
+  background: #DBEAFE;
+  color: #1D4ED8;
+}
+
+.member-avatar-fallback.banat {
+  background: #FCE7F3;
+  color: #BE185D;
+}
+
+.member-avatar-fallback.neutral {
+  background: #D1FAE5;
+  color: #065F46;
 }
 
 .participant-info:hover .participant-name-text {
@@ -685,7 +751,7 @@ html.lenis, html.lenis body {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 600;
   color: var(--text-primary);
   min-width: 0;
@@ -719,9 +785,9 @@ html.lenis, html.lenis body {
 }
 
 .participant-meta {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: var(--text-secondary);
-  font-family: var(--font-mono);
+  font-family: var(--font-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2646,6 +2712,19 @@ html.lenis, html.lenis body {
 /* ============================================================
    Desktop & Shared Semantic Layout Classes
    ============================================================ */
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 480px) {
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
 .form-error-inline {
   margin-top: 6px;
   font-size: 0.76rem;

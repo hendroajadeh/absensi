@@ -107,16 +107,26 @@ function appReducer(state, action) {
     }
 
     case 'CREATE_NEW_DATABASE': {
+      const refCols = ['Foto', 'Nama Santri', 'Kelas', 'TTL', 'Nama Ibu', 'Nama Bapak', 'No. Telp', 'Tahun Masuk', 'Alamat'];
       const defaultDirs = [
         {
-          id: 'dir_murid_' + generateId(),
-          name: 'Direktori Murid',
+          id: 'dir_sore_' + generateId(),
+          name: 'Santri Sore',
+          excelColumns: refCols,
           members: [],
           sessions: [],
         },
         {
-          id: 'dir_wali_' + generateId(),
-          name: 'Direktori Wali Murid',
+          id: 'dir_malam_' + generateId(),
+          name: 'Santri Malam',
+          excelColumns: refCols,
+          members: [],
+          sessions: [],
+        },
+        {
+          id: 'dir_alumni_' + generateId(),
+          name: 'Alumni',
+          excelColumns: refCols,
           members: [],
           sessions: [],
         },
@@ -208,6 +218,7 @@ function appReducer(state, action) {
       const newDir = {
         id: 'dir_' + generateId(),
         name: action.payload.name.trim(),
+        excelColumns: ['Foto', 'Nama Santri', 'Kelas', 'TTL', 'Nama Ibu', 'Nama Bapak', 'No. Telp', 'Tahun Masuk', 'Alamat'],
         members: [],
         sessions: existingSessions,
       };
@@ -252,7 +263,10 @@ function appReducer(state, action) {
         id: 'mem_' + generateId(),
         nisn: String(member.nisn || '').trim(),
         name: String(member.name || '').trim(),
+        kelompok: String(member.kelompok || '').trim(),
         kelas: String(member.kelas || '').trim(),
+        photo: member.photo ? String(member.photo).trim() : null,
+        dataExcel: member.dataExcel || null,
       };
 
       return {
@@ -292,7 +306,10 @@ function appReducer(state, action) {
                     ...m,
                     nisn: updates.nisn !== undefined ? String(updates.nisn).trim() : m.nisn,
                     name: updates.name !== undefined ? String(updates.name).trim() : m.name,
+                    kelompok: updates.kelompok !== undefined ? String(updates.kelompok).trim() : m.kelompok,
                     kelas: updates.kelas !== undefined ? String(updates.kelas).trim() : m.kelas,
+                    photo: updates.photo !== undefined ? (updates.photo ? String(updates.photo).trim() : null) : m.photo,
+                    dataExcel: updates.dataExcel !== undefined ? updates.dataExcel : m.dataExcel,
                   }
                 : m
             ),

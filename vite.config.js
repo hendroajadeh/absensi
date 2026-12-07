@@ -15,7 +15,7 @@ function resolveDownloadUrl(rawUrl) {
       suggestedName: 'GoogleSheets_Database.xlsx'
     };
   }
-  const driveFileMatch = url.match(/\/file\/d\/([a-zA-Z0-9-_]+)/) || url.match(/[?&]id=([a-zA-Z0-9-_]+)/);
+  const driveFileMatch = url.match(/\/d\/([a-zA-Z0-9-_]{12,})/) || url.match(/[?&]id=([a-zA-Z0-9-_]+)/);
   if (driveFileMatch && (url.includes('drive.google.com') || url.includes('docs.google.com'))) {
     return {
       type: 'drive',
@@ -106,9 +106,65 @@ function fetchRemoteBuffer(targetUrl, maxRedirects = 6, cookie = '') {
   });
 }
 
+function detectImageContentType(buf, fallbackType = 'image/jpeg') {
+  if (!buf || buf.length < 4) return fallbackType;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return 'image/gif';
+  if (buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') {
+    return 'image/webp';
+  }
+  return fallbackType;
+}
+
 function driveProxyPlugin() {
   const handler = async (req, res, next) => {
     const parsedUrl = new URL(req.url, 'http://localhost');
+
+    if (parsedUrl.pathname === '/api/proxy-image') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      const fileId = parsedUrl.searchParams.get('id');
+      const rawImgUrl = parsedUrl.searchParams.get('url');
+      const szParam = parseInt(parsedUrl.searchParams.get('sz') || '800', 10);
+      const sz = Number.isFinite(szParam) && szParam >= 100 && szParam <= 1600 ? szParam : 800;
+
+      const candidateTargets = fileId
+        ? [
+            `https://drive.google.com/thumbnail?id=${fileId}&sz=w${sz}`,
+            `https://lh3.googleusercontent.com/d/${fileId}=w${sz}`,
+            `https://drive.google.com/uc?export=download&id=${fileId}`,
+            `https://drive.usercontent.google.com/download?id=${fileId}&export=download`,
+          ]
+        : rawImgUrl
+        ? [rawImgUrl]
+        : [];
+
+      if (candidateTargets.length === 0) {
+        res.statusCode = 400;
+        return res.end('Missing id or url');
+      }
+
+      for (const target of candidateTargets) {
+        try {
+          const result = await fetchRemoteBuffer(target);
+          const ct = (result.contentType || '').toLowerCase();
+          const isHtml = ct.includes('text/html') || result.buffer.slice(0, 30).toString('utf-8').trim().toLowerCase().startsWith('<');
+          if (!isHtml && result.buffer && result.buffer.length > 100) {
+            const imgType = ct.startsWith('image/') ? ct : detectImageContentType(result.buffer);
+            res.setHeader('Content-Type', imgType);
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            res.statusCode = 200;
+            return res.end(result.buffer);
+          }
+        } catch (e) {
+          // Try next endpoint
+        }
+      }
+
+      res.statusCode = 404;
+      return res.end('Image not accessible');
+    }
+
     if (parsedUrl.pathname === '/api/fetch-drive') {
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
