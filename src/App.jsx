@@ -14,6 +14,7 @@ import DirektoriPage from './pages/DirektoriPage';
 import LaporanPage from './pages/LaporanPage';
 import ToastContainer from './components/ToastContainer';
 import ChangeControlBar from './components/ChangeControlBar';
+import SplashScreen from './components/SplashScreen';
 import { pageTransitionVariants, initScrollReveals } from './utils/motion';
 import './App.css';
 
@@ -141,6 +142,7 @@ function AppContent() {
 export default function App() {
   return (
     <AppProvider>
+      <SplashScreen />
       <AppContent />
     </AppProvider>
   );
