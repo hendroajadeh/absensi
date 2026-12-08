@@ -1,5 +1,132 @@
 import * as XLSX from 'xlsx';
 import { generateId, formatDate } from '../utils/helpers.js';
+import { convertToWebp, normalizeExcelImage } from '../utils/imageCompressor.js';
+
+function decodeZipText(fileEntry) {
+  if (!fileEntry || !fileEntry.content) return '';
+  if (typeof fileEntry.content === 'string') return fileEntry.content;
+  try {
+    return new TextDecoder().decode(fileEntry.content);
+  } catch {
+    return '';
+  }
+}
+
+function resolveZipPath(baseDir, target) {
+  const cleanTarget = String(target || '').replace(/\\/g, '/');
+  if (cleanTarget.startsWith('/')) return cleanTarget.replace(/^\/+/, '');
+  const parts = (baseDir ? baseDir.split('/') : []).concat(cleanTarget.split('/'));
+  const resolved = [];
+  for (const p of parts) {
+    if (!p || p === '.') continue;
+    if (p === '..') resolved.pop();
+    else resolved.push(p);
+  }
+  return resolved.join('/');
+}
+
+function parseRelsMap(xmlText) {
+  const map = {};
+  const relRegex = /<Relationship\b[^>]*>/gi;
+  let match;
+  while ((match = relRegex.exec(xmlText)) !== null) {
+    const tag = match[0];
+    const idMatch = tag.match(/\bId=["']([^"']+)["']/i);
+    const targetMatch = tag.match(/\bTarget=["']([^"']+)["']/i);
+    if (idMatch && targetMatch) {
+      map[idMatch[1]] = targetMatch[1];
+    }
+  }
+  return map;
+}
+
+/**
+ * Extracts embedded worksheet images (xl/media/* anchored via xl/drawings/*)
+ * from a SheetJS workbook parsed with { bookFiles: true }.
+ * Returns Map<sheetName, Map<"row_col", Uint8Array|Buffer>>
+ */
+function extractEmbeddedImagesBySheet(workbook) {
+  const sheetImageMap = new Map();
+  const files = workbook && workbook.files;
+  if (!files) return sheetImageMap;
+
+  const hasMedia = Object.keys(files).some((k) => k.startsWith('xl/media/'));
+  if (!hasMedia) return sheetImageMap;
+
+  const wbXml = decodeZipText(files['xl/workbook.xml']);
+  const wbRelsXml = decodeZipText(files['xl/_rels/workbook.xml.rels']);
+  if (!wbXml || !wbRelsXml) return sheetImageMap;
+
+  const wbRels = parseRelsMap(wbRelsXml);
+  const sheetTagRegex = /<sheet\b[^>]*>/gi;
+  let sheetMatch;
+
+  while ((sheetMatch = sheetTagRegex.exec(wbXml)) !== null) {
+    const tag = sheetMatch[0];
+    const nameMatch = tag.match(/\bname=["']([^"']+)["']/i);
+    const rIdMatch = tag.match(/\br:id=["']([^"']+)["']/i);
+    if (!nameMatch || !rIdMatch) continue;
+
+    const sheetName = nameMatch[1]
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+    const sheetTarget = wbRels[rIdMatch[1]];
+    if (!sheetTarget) continue;
+
+    const sheetPath = resolveZipPath('xl', sheetTarget);
+    const sheetFileName = sheetPath.split('/').pop();
+    const sheetDir = sheetPath.includes('/') ? sheetPath.slice(0, sheetPath.lastIndexOf('/')) : '';
+    const sheetRelsPath = `${sheetDir}/_rels/${sheetFileName}.rels`;
+    const sheetRelsXml = decodeZipText(files[sheetRelsPath]);
+    if (!sheetRelsXml) continue;
+
+    const sheetRels = parseRelsMap(sheetRelsXml);
+    const cellImages = new Map();
+
+    for (const relTarget of Object.values(sheetRels)) {
+      if (!relTarget.toLowerCase().includes('drawing')) continue;
+      const drawingPath = resolveZipPath(sheetDir, relTarget);
+      const drawingXml = decodeZipText(files[drawingPath]);
+      if (!drawingXml) continue;
+
+      const drawingFileName = drawingPath.split('/').pop();
+      const drawingDir = drawingPath.includes('/') ? drawingPath.slice(0, drawingPath.lastIndexOf('/')) : '';
+      const drawingRelsXml = decodeZipText(files[`${drawingDir}/_rels/${drawingFileName}.rels`]);
+      const drawingRels = parseRelsMap(drawingRelsXml);
+
+      const anchorRegex = /<xdr:(?:twoCellAnchor|oneCellAnchor)\b[\s\S]*?<\/xdr:(?:twoCellAnchor|oneCellAnchor)>/gi;
+      let anchorMatch;
+      while ((anchorMatch = anchorRegex.exec(drawingXml)) !== null) {
+        const block = anchorMatch[0];
+        const fromMatch = block.match(/<xdr:from>[\s\S]*?<\/xdr:from>/i);
+        const blipMatch = block.match(/\br:embed=["']([^"']+)["']/i);
+        if (!fromMatch || !blipMatch) continue;
+
+        const colMatch = fromMatch[0].match(/<xdr:col>(\d+)<\/xdr:col>/i);
+        const rowMatch = fromMatch[0].match(/<xdr:row>(\d+)<\/xdr:row>/i);
+        if (!colMatch || !rowMatch) continue;
+
+        const mediaTarget = drawingRels[blipMatch[1]];
+        if (!mediaTarget) continue;
+
+        const mediaPath = resolveZipPath(drawingDir, mediaTarget);
+        const mediaEntry = files[mediaPath];
+        if (mediaEntry && mediaEntry.content) {
+          cellImages.set(`${rowMatch[1]}_${colMatch[1]}`, mediaEntry.content);
+        }
+      }
+    }
+
+    if (cellImages.size > 0) {
+      sheetImageMap.set(sheetName, cellImages);
+    }
+  }
+
+  return sheetImageMap;
+}
 
 /**
  * Excel Schema & Structure:
@@ -41,7 +168,7 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
       return;
     }
 
-    const processData = (data) => {
+    const processData = async (data) => {
       try {
         const workbook = XLSX.read(data, {
           type: 'array',
@@ -49,7 +176,10 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
           cellText: true,
           cellFormula: true,
           sheetStubs: true,
+          bookFiles: true,
         });
+
+        const embeddedImagesBySheet = extractEmbeddedImagesBySheet(workbook);
 
         if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
           reject(new Error('File Excel tidak memiliki lembar kerja (sheet).'));
@@ -385,6 +515,27 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
                 }
               }
             }
+
+            // Check embedded images (xl/media/* anchored to this row)
+            const sheetEmbedded = embeddedImagesBySheet.get(sheetName);
+            if ((!photoRaw || photoRaw === '-') && sheetEmbedded) {
+              let embeddedBuf = photoCol >= 0 ? sheetEmbedded.get(`${r}_${photoCol}`) : null;
+              if (!embeddedBuf) {
+                for (const [coord, buf] of sheetEmbedded.entries()) {
+                  if (coord.startsWith(`${r}_`)) {
+                    embeddedBuf = buf;
+                    break;
+                  }
+                }
+              }
+              if (embeddedBuf) {
+                const webpDataUrl = await convertToWebp(embeddedBuf);
+                if (webpDataUrl) {
+                  photoRaw = webpDataUrl;
+                }
+              }
+            }
+
             if (!photoRaw) {
               for (let c = 0; c < row.length; c++) {
                 const cellStr = String(row[c] || '').trim();
@@ -400,7 +551,14 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
               }
             }
 
-            const cleanPhoto = photoRaw && photoRaw !== '-' ? photoRaw : null;
+            let cleanPhoto = null;
+            if (photoRaw && photoRaw !== '-') {
+              cleanPhoto = await normalizeExcelImage(photoRaw);
+              const photoHeader = photoCol >= 0 ? String(headerRow[photoCol] || '').trim() : '';
+              if (cleanPhoto && photoHeader) {
+                dataExcel[photoHeader] = cleanPhoto;
+              }
+            }
             const memberId = 'mem_' + generateId();
             const member = {
               id: memberId,

@@ -97,6 +97,18 @@ export function extractGoogleDriveFileId(rawUrl) {
     url = formulaMatch[1].trim();
   }
 
+  // Unwrap wsrv.nl proxy URL if it wraps a Google Drive / lh3 URL
+  if (url.includes('wsrv.nl')) {
+    const proxiedMatch = url.match(/[?&]url=([^&]+)/);
+    if (proxiedMatch) {
+      try {
+        url = decodeURIComponent(proxiedMatch[1]);
+      } catch {
+        // Keep original
+      }
+    }
+  }
+
   if (
     !url.includes('drive.google.com') &&
     !url.includes('docs.google.com') &&
@@ -117,7 +129,7 @@ export function extractGoogleDriveFileId(rawUrl) {
 }
 
 /**
- * Convert a raw photo URL (including Google Drive share links) into an ordered
+ * Convert a raw photo URL (including wsrv.nl & Google Drive links) into an ordered
  * list of direct-renderable image URLs with fallback endpoints.
  */
 export function getPhotoUrlCandidates(rawUrl, size = 600) {
@@ -130,10 +142,17 @@ export function getPhotoUrlCandidates(rawUrl, size = 600) {
     trimmed = formulaMatch[1].trim();
   }
 
+  if (trimmed.startsWith('data:image/')) {
+    return [trimmed];
+  }
+
   const driveFileId = extractGoogleDriveFileId(trimmed);
   if (driveFileId) {
+    const lh3Url = `https://lh3.googleusercontent.com/d/${driveFileId}`;
+    const wsrvWebpUrl = `https://wsrv.nl/?url=${encodeURIComponent(lh3Url)}&w=${size}&output=webp&q=80`;
     const ucDownloadUrl = `https://drive.google.com/uc?export=download&id=${driveFileId}`;
     return [
+      wsrvWebpUrl,
       `/api/proxy-image?id=${encodeURIComponent(driveFileId)}&sz=${size}`,
       `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w${size}`,
       `https://lh3.googleusercontent.com/d/${driveFileId}=w${size}`,

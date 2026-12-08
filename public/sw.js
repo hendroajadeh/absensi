@@ -1,9 +1,12 @@
 // Service Worker for Sistem Presensi Miftahul Khoir (PWA)
-const CACHE_NAME = 'presensi-mk-v1';
+const CACHE_NAME = 'presensi-mk-v2';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/logoaja.png',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
   '/manifest.json'
 ];
 

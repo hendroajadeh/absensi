@@ -6,31 +6,31 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#1B4332",
+  "background_color": "#F2F6F4",
   "theme_color": "#1B4332",
   "description": "Sistem presensi mandiri berbasis dokumen Microsoft Excel tanpa database server — Yayasan Majlis Ta'lim Miftahul Khoir Luar Batang Jakarta",
   "categories": ["education", "productivity", "utilities"],
   "icons": [
     {
-      "src": "/logoaja.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/logoaja.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/logoaja.png",
+      "src": "/icon-maskable-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/logoaja.png",
+      "src": "/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
