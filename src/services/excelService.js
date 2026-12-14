@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
-import { generateId, formatDate } from '../utils/helpers.js';
+import XLSXStyle from 'xlsx-js-style';
+import { generateId, formatDate, getMemberMotherName, getMemberGenderLabel } from '../utils/helpers.js';
 import { convertToWebp, normalizeExcelImage } from '../utils/imageCompressor.js';
 
 function decodeZipText(fileEntry) {
@@ -352,6 +353,24 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
           const maxMetaRow = Math.max(headerRowIndex, titleRowIndex, teacherRowIndex);
           const dataStartRow = maxMetaRow + 1;
 
+          // Detect unnamed column containing Banin/Banat/Gender values if kelompokCol wasn't matched by header
+          if (kelompokCol === -1) {
+            for (let c = 0; c < Math.max(headerRow.length + 1, 10); c++) {
+              if (c === noCol || c === nisnCol || c === nameCol || c === kelasCol || c === photoCol) continue;
+              let genderHits = 0;
+              for (let r = dataStartRow; r < Math.min(rows.length, dataStartRow + 15); r++) {
+                const v = String((rows[r] && rows[r][c]) || '').trim().toLowerCase();
+                if (v === 'banin' || v === 'banat' || v === 'laki-laki' || v === 'perempuan') {
+                  genderHits++;
+                }
+              }
+              if (genderHits >= 2) {
+                kelompokCol = c;
+                break;
+              }
+            }
+          }
+
           // Starting column for sessions
           const baseCols = [noCol, nisnCol, nameCol, kelasCol].filter(idx => idx >= 0);
           const firstSessionCol = baseCols.length > 0 ? Math.max(...baseCols) + 1 : 3;
@@ -492,6 +511,9 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
               if (isSummaryColumn(colTitle)) continue;
               const cellVal = row[c] !== undefined && row[c] !== null ? String(row[c]).trim() : '';
               dataExcel[colTitle] = cellVal;
+            }
+            if (kelompokCol >= 0 && !String(headerRow[kelompokCol] || '').trim() && kelompokRaw) {
+              dataExcel['Kelompok'] = kelompokRaw;
             }
 
             let photoRaw = photoCol >= 0 ? String(row[photoCol] || '').trim() : '';
@@ -634,6 +656,391 @@ export function parseExcelFile(fileOrBuffer, options = {}) {
   });
 }
 
+const THIN_BORDER = {
+  top: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  bottom: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  right: { style: 'thin', color: { rgb: 'CBD5E1' } },
+};
+
+const KOP_BOTTOM_BORDER = {
+  bottom: { style: 'medium', color: { rgb: '1B4332' } },
+};
+
+const KOP_STYLES = [
+  {
+    font: { name: 'Calibri', sz: 14, bold: true, color: { rgb: '1B4332' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+  },
+  {
+    font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: '374151' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+  },
+  {
+    font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: '1B4332' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'E8F5E2' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border: {
+      top: { style: 'thin', color: { rgb: 'B7DFBA' } },
+      bottom: { style: 'thin', color: { rgb: 'B7DFBA' } },
+    },
+  },
+  {
+    font: { name: 'Calibri', sz: 9.5, color: { rgb: '4B5563' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border: KOP_BOTTOM_BORDER,
+  },
+];
+
+const HEADER_STYLE = {
+  font: { name: 'Calibri', sz: 10.5, bold: true, color: { rgb: 'FFFFFF' } },
+  fill: { patternType: 'solid', fgColor: { rgb: '1B4332' } },
+  alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+  border: THIN_BORDER,
+};
+
+const SUBHEADER_LABEL_STYLE = {
+  font: { name: 'Calibri', sz: 9.5, bold: true, color: { rgb: '1B4332' } },
+  fill: { patternType: 'solid', fgColor: { rgb: 'E8F5E2' } },
+  alignment: { horizontal: 'right', vertical: 'center', indent: 1, wrapText: true },
+  border: THIN_BORDER,
+};
+
+const SUBHEADER_VAL_STYLE = {
+  font: { name: 'Calibri', sz: 9.5, bold: true, color: { rgb: '1B4332' } },
+  fill: { patternType: 'solid', fgColor: { rgb: 'E8F5E2' } },
+  alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+  border: THIN_BORDER,
+};
+
+const SUMMARY_ROW_STYLE = {
+  font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '1B4332' } },
+  fill: { patternType: 'solid', fgColor: { rgb: 'F0FDF4' } },
+  alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+  border: THIN_BORDER,
+};
+
+const SUMMARY_LABEL_STYLE = {
+  ...SUMMARY_ROW_STYLE,
+  alignment: { horizontal: 'right', vertical: 'center', indent: 1, wrapText: true },
+};
+
+function setCellStyle(ws, r, c, style) {
+  const ref = XLSXStyle.utils.encode_cell({ r, c });
+  if (!ws[ref]) {
+    ws[ref] = { t: 's', v: '' };
+  }
+  ws[ref].s = style;
+}
+
+function styleKopRows(ws, maxColIdx) {
+  for (let r = 0; r <= 3; r++) {
+    for (let c = 0; c <= maxColIdx; c++) {
+      setCellStyle(ws, r, c, KOP_STYLES[r]);
+    }
+  }
+}
+
+function getDataCellStyle({ isAltRow = false, align = 'left', statusText = '' }) {
+  const bg = isAltRow ? 'F8FAFC' : 'FFFFFF';
+  let font = { name: 'Calibri', sz: 10, color: { rgb: '111827' } };
+  if (statusText === 'Hadir') {
+    font = { name: 'Calibri', sz: 10, bold: true, color: { rgb: '166534' } };
+  } else if (statusText === 'Tidak Hadir') {
+    font = { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'BE123C' } };
+  }
+  return {
+    font,
+    fill: { patternType: 'solid', fgColor: { rgb: bg } },
+    alignment: { horizontal: align, vertical: 'center', wrapText: true },
+    border: THIN_BORDER,
+  };
+}
+
+function writeWorkbookWithFreeze(wb, filename) {
+  const freezeEntries = wb.SheetNames
+    .map((name, idx) => ({ idx, freeze: wb.Sheets[name] && wb.Sheets[name]['!freeze'] }))
+    .filter((item) => item.freeze);
+
+  if (freezeEntries.length === 0) {
+    XLSXStyle.writeFile(wb, filename);
+    return;
+  }
+
+  const raw = new Uint8Array(XLSXStyle.write(wb, { type: 'array', bookType: 'xlsx' }));
+  const cfb = XLSXStyle.CFB.read(raw, { type: 'buffer' });
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+
+  freezeEntries.forEach(({ idx, freeze }) => {
+    const sheetPath = `/xl/worksheets/sheet${idx + 1}.xml`;
+    const entry = XLSXStyle.CFB.find(cfb, sheetPath);
+    if (!entry || !entry.content) return;
+    let xml = decoder.decode(new Uint8Array(entry.content));
+    const ySplit = freeze.ySplit || 6;
+    const topLeftCell = freeze.topLeftCell || 'A7';
+    const paneXml =
+      `<pane ySplit="${ySplit}" topLeftCell="${topLeftCell}" activePane="bottomLeft" state="frozen"/>` +
+      `<selection pane="bottomLeft" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`;
+    if (xml.includes('<sheetView ') && xml.includes('/>')) {
+      xml = xml.replace(/<sheetView([^>]*?)\/>/, `<sheetView$1>${paneXml}</sheetView>`);
+    } else if (xml.includes('</sheetView>')) {
+      xml = xml.replace('</sheetView>', `${paneXml}</sheetView>`);
+    }
+    XLSXStyle.CFB.utils.cfb_add(cfb, sheetPath, Array.from(encoder.encode(xml)));
+  });
+
+  const outBytes = new Uint8Array(XLSXStyle.CFB.write(cfb, { type: 'array', fileType: 'zip' }));
+  if (typeof document !== 'undefined' && typeof Blob !== 'undefined') {
+    const blob = new Blob([outBytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return;
+  }
+  const fsMod = typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function'
+    ? process.getBuiltinModule('fs')
+    : null;
+  if (fsMod) {
+    fsMod.writeFileSync(filename, outBytes);
+  }
+}
+
+/**
+ * Membangun satu sheet direktori dengan header bersih di baris 6,
+ * data peserta langsung mulai baris 7, dan footer ringkasan kegiatan/COUNTIF di bawah tabel.
+ */
+function buildDirectoryAttendanceSheet({ kopTitle, kopSubtitle, dirName, members, sessions, todayFormatted }) {
+  const sheetData = [];
+  const numSessions = sessions.length;
+  const totalCols = 5 + numSessions;
+  const maxColIdx = totalCols - 1;
+
+  // KOP Resmi (Baris 1..4) + Spacer (Baris 5)
+  sheetData.push(["YAYASAN MAJLIS TA'LIM MIFTAHUL KHOIR"]);
+  sheetData.push(["Luar Batang Jakarta — Dokumen Laporan Presensi Resmi"]);
+  sheetData.push([kopTitle]);
+  sheetData.push([kopSubtitle]);
+  sheetData.push([]);
+
+  // Header Kolom Utama (r = 5 / Baris 6)
+  const headerRow = ['No', 'Nama Lengkap', 'Jenis Kelamin', 'Nama Ibu', 'Kelas'];
+  sessions.forEach((s) => headerRow.push(s.date || '-'));
+  sheetData.push(headerRow);
+
+  // Data Peserta Langsung Mulai Tepat Di Bawah Header (r = 6+ / Baris 7+)
+  const sessionHadirTotals = new Array(numSessions).fill(0);
+  const sessionTidakHadirTotals = new Array(numSessions).fill(0);
+  let maxNameLen = 18;
+  let maxGenderLen = 13;
+  let maxIbuLen = 14;
+  let maxKelasLen = 12;
+
+  members.forEach((m, idx) => {
+    const fullName = (m.dataExcel && (m.dataExcel['Nama Lengkap Santri'] || m.dataExcel['Nama Lengkap']))
+      ? String(m.dataExcel['Nama Lengkap Santri'] || m.dataExcel['Nama Lengkap']).trim()
+      : String(m.name || '-');
+    const mGender = getMemberGenderLabel(m, dirName);
+    const mIbu = getMemberMotherName(m) || '-';
+    const mKelas = String(m.kelas || '-');
+
+    if (fullName.length > maxNameLen) maxNameLen = fullName.length;
+    if (mGender.length > maxGenderLen) maxGenderLen = mGender.length;
+    if (mIbu.length > maxIbuLen) maxIbuLen = mIbu.length;
+    if (mKelas.length > maxKelasLen) maxKelasLen = mKelas.length;
+
+    const row = [idx + 1, fullName, mGender, mIbu, mKelas];
+    sessions.forEach((s, sIdx) => {
+      const attStatus = s.attendance ? s.attendance[m.id] : 'tidak_hadir';
+      if (attStatus === 'hadir') {
+        row.push('Hadir');
+        sessionHadirTotals[sIdx]++;
+      } else {
+        row.push('Tidak Hadir');
+        sessionTidakHadirTotals[sIdx]++;
+      }
+    });
+    sheetData.push(row);
+  });
+
+  // Footer Ringkasan Sesi (setelah baris data peserta terakhir, sebelum tanda tangan)
+  let metaStartRow = -1;
+  let totStartRow = -1;
+  if (numSessions > 0) {
+    sheetData.push([]); // Spacer 1 baris memisahkan area autoFilter & footer
+    metaStartRow = sheetData.length;
+
+    const titleRow = ['Judul Kegiatan', '', '', '', ''];
+    sessions.forEach((s) => titleRow.push(s.title || '-'));
+    sheetData.push(titleRow);
+
+    const teacherRow = ['Guru / Pengampu', '', '', '', ''];
+    sessions.forEach((s) => teacherRow.push(s.teacher || '-'));
+    sheetData.push(teacherRow);
+
+    if (members.length > 0) {
+      totStartRow = sheetData.length;
+      const rowTotHadir = ['Total Hadir', '', '', '', ''];
+      sessionHadirTotals.forEach((cnt) => rowTotHadir.push(cnt));
+      sheetData.push(rowTotHadir);
+
+      const rowTotTidak = ['Total Tidak Hadir', '', '', '', ''];
+      sessionTidakHadirTotals.forEach((cnt) => rowTotTidak.push(cnt));
+      sheetData.push(rowTotTidak);
+
+      const rowPct = ['Persentase Kehadiran', '', '', '', ''];
+      sessionHadirTotals.forEach((cnt) => {
+        const p = members.length > 0 ? Math.round((cnt / members.length) * 100) : 0;
+        rowPct.push(`${p}%`);
+      });
+      sheetData.push(rowPct);
+    }
+  }
+
+  // Blok Tanda Tangan Resmi
+  sheetData.push([]);
+  sheetData.push([]);
+  const lastTeacher = numSessions > 0 && sessions[numSessions - 1].teacher
+    ? sessions[numSessions - 1].teacher
+    : 'Guru / Pengampu';
+  const sigColLeft = 1;
+  const sigColRight = Math.max(4, maxColIdx);
+  const padRow = (col1, text1, col2, text2) => {
+    const arr = new Array(totalCols).fill('');
+    if (col1 < totalCols) arr[col1] = text1;
+    if (col2 < totalCols) arr[col2] = text2;
+    return arr;
+  };
+  sheetData.push(padRow(sigColLeft, 'Mengetahui,', sigColRight, `Jakarta, ${todayFormatted}`));
+  sheetData.push(padRow(sigColLeft, "Pimpinan Majlis Ta'lim Miftahul Khoir", sigColRight, 'Guru / Pengampu Kegiatan'));
+  sheetData.push([]);
+  sheetData.push([]);
+  sheetData.push([]);
+  sheetData.push(padRow(sigColLeft, '( Habib / Pimpinan Majlis )', sigColRight, `( ${lastTeacher} )`));
+
+  const ws = XLSXStyle.utils.aoa_to_sheet(sheetData);
+
+  // Dynamic merges: KOP A1:{lastCol}4 + Footer label A:E
+  const dirMerges = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: maxColIdx } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: maxColIdx } },
+    { s: { r: 2, c: 0 }, e: { r: 2, c: maxColIdx } },
+    { s: { r: 3, c: 0 }, e: { r: 3, c: maxColIdx } },
+  ];
+  if (metaStartRow !== -1) {
+    dirMerges.push({ s: { r: metaStartRow, c: 0 }, e: { r: metaStartRow, c: 4 } });
+    dirMerges.push({ s: { r: metaStartRow + 1, c: 0 }, e: { r: metaStartRow + 1, c: 4 } });
+  }
+  if (totStartRow !== -1) {
+    for (let tr = totStartRow; tr < totStartRow + 3; tr++) {
+      dirMerges.push({ s: { r: tr, c: 0 }, e: { r: tr, c: 4 } });
+    }
+  }
+  ws['!merges'] = dirMerges;
+
+  // Freeze pane tepat di bawah header utama (Baris 6 -> topLeftCell A7)
+  ws['!freeze'] = { ySplit: 6, topLeftCell: 'A7' };
+
+  // AutoFilter dari header utama (A6) hingga baris peserta terakhir
+  const lastColLetter = XLSXStyle.utils.encode_col(maxColIdx);
+  const lastMemberExcelRow = 6 + members.length;
+  ws['!autofilter'] = { ref: `A6:${lastColLetter}${lastMemberExcelRow}` };
+
+  // Kop & Table Header Styles
+  styleKopRows(ws, maxColIdx);
+  for (let c = 0; c <= maxColIdx; c++) {
+    setCellStyle(ws, 5, c, HEADER_STYLE);
+  }
+
+  const sheetRowHeights = [
+    { hpt: 22 },
+    { hpt: 18 },
+    { hpt: 22 },
+    { hpt: 18 },
+    { hpt: 13 },
+    { hpt: 26 },
+  ];
+
+  // Data Rows (r = 6 .. 6 + members.length - 1)
+  for (let i = 0; i < members.length; i++) {
+    const r = 6 + i;
+    const isAlt = i % 2 === 1;
+    setCellStyle(ws, r, 0, getDataCellStyle({ isAltRow: isAlt, align: 'center' }));
+    setCellStyle(ws, r, 1, getDataCellStyle({ isAltRow: isAlt, align: 'left' }));
+    setCellStyle(ws, r, 2, getDataCellStyle({ isAltRow: isAlt, align: 'center' }));
+    setCellStyle(ws, r, 3, getDataCellStyle({ isAltRow: isAlt, align: 'left' }));
+    setCellStyle(ws, r, 4, getDataCellStyle({ isAltRow: isAlt, align: 'left' }));
+    for (let c = 5; c <= maxColIdx; c++) {
+      const ref = XLSXStyle.utils.encode_cell({ r, c });
+      const statusVal = ws[ref] ? String(ws[ref].v || '') : '';
+      setCellStyle(ws, r, c, getDataCellStyle({ isAltRow: isAlt, align: 'center', statusText: statusVal }));
+    }
+    sheetRowHeights.push({ hpt: 20 });
+  }
+
+  // Footer Styles & Rumus COUNTIF Dinamis
+  if (metaStartRow !== -1) {
+    sheetRowHeights.push({ hpt: 12 }); // Spacer row
+    for (let mr = metaStartRow; mr < metaStartRow + 2; mr++) {
+      for (let c = 0; c <= maxColIdx; c++) {
+        setCellStyle(ws, mr, c, c <= 4 ? SUBHEADER_LABEL_STYLE : SUBHEADER_VAL_STYLE);
+      }
+      sheetRowHeights.push({ hpt: 21 });
+    }
+  }
+  if (totStartRow !== -1) {
+    for (let c = 5; c <= maxColIdx; c++) {
+      const colLtr = XLSXStyle.utils.encode_col(c);
+      const sIdx = c - 5;
+      const hadRef = XLSXStyle.utils.encode_cell({ r: totStartRow, c });
+      const thRef = XLSXStyle.utils.encode_cell({ r: totStartRow + 1, c });
+      ws[hadRef] = {
+        t: 'n',
+        f: `COUNTIF(${colLtr}7:${colLtr}${lastMemberExcelRow},"Hadir")`,
+        v: sessionHadirTotals[sIdx],
+      };
+      ws[thRef] = {
+        t: 'n',
+        f: `COUNTIF(${colLtr}7:${colLtr}${lastMemberExcelRow},"<>Hadir")`,
+        v: sessionTidakHadirTotals[sIdx],
+      };
+    }
+    for (let tr = totStartRow; tr < totStartRow + 3; tr++) {
+      for (let c = 0; c <= maxColIdx; c++) {
+        setCellStyle(ws, tr, c, c <= 4 ? SUMMARY_LABEL_STYLE : SUMMARY_ROW_STYLE);
+      }
+      sheetRowHeights.push({ hpt: 21 });
+    }
+  }
+
+  // Proportional Column Widths
+  const colWidths = [
+    { wch: 6 },  // No
+    { wch: Math.min(38, Math.max(24, maxNameLen + 4)) }, // Nama Lengkap
+    { wch: Math.min(18, Math.max(15, maxGenderLen + 3)) }, // Jenis Kelamin
+    { wch: Math.min(30, Math.max(18, maxIbuLen + 4)) }, // Nama Ibu
+    { wch: Math.min(26, Math.max(14, maxKelasLen + 4)) }, // Kelas
+  ];
+  sessions.forEach((s) => {
+    const headerLen = String(s.date || '').length;
+    const titleLen = String(s.title || '').length;
+    const teacherLen = String(s.teacher || '').length;
+    const desired = Math.max(20, headerLen + 4, Math.min(28, Math.max(titleLen, teacherLen) + 4));
+    colWidths.push({ wch: desired });
+  });
+  ws['!cols'] = colWidths;
+  ws['!rows'] = sheetRowHeights;
+
+  return ws;
+}
+
 export function exportSessionExcel({ sessionDate, directories }) {
   if (!directories || directories.length === 0) {
     throw new Error('Tidak ada data direktori untuk diekspor.');
@@ -654,7 +1061,7 @@ export function exportSessionExcel({ sessionDate, directories }) {
     }
   });
 
-  const wb = XLSX.utils.book_new();
+  const wb = XLSXStyle.utils.book_new();
   const todayFormatted = formatDate(new Date().toISOString().split('T')[0]);
   const existingSheetNames = [];
 
@@ -708,9 +1115,10 @@ export function exportSessionExcel({ sessionDate, directories }) {
   // Grand Total row
   const grandPct = grandTotalPeserta > 0 ? Math.round((grandTotalHadir / grandTotalPeserta) * 100) : 0;
   rekapData.push([]);
+  const rekapTotalRowIdx = rekapData.length;
   rekapData.push([
-    '',
     'TOTAL KESELURUHAN DIREKTORI',
+    '',
     grandTotalPeserta,
     grandTotalHadir,
     grandTotalTidakHadir,
@@ -726,13 +1134,25 @@ export function exportSessionExcel({ sessionDate, directories }) {
   rekapData.push([]);
   rekapData.push(['', '( Habib / Pengasuh Majlis )', '', '', '', `( ${canonicalTeacher || 'Guru Pengampu'} )`]);
 
-  const wsRekap = XLSX.utils.aoa_to_sheet(rekapData);
+  const wsRekap = XLSXStyle.utils.aoa_to_sheet(rekapData);
   wsRekap['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
     { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } },
     { s: { r: 2, c: 0 }, e: { r: 2, c: 5 } },
     { s: { r: 3, c: 0 }, e: { r: 3, c: 5 } },
+    { s: { r: rekapTotalRowIdx, c: 0 }, e: { r: rekapTotalRowIdx, c: 1 } },
   ];
+  styleKopRows(wsRekap, 5);
+  for (let c = 0; c <= 5; c++) setCellStyle(wsRekap, 5, c, HEADER_STYLE);
+  for (let r = 6; r < 6 + directories.length; r++) {
+    const isAlt = (r - 6) % 2 === 1;
+    for (let c = 0; c <= 5; c++) {
+      setCellStyle(wsRekap, r, c, getDataCellStyle({ isAltRow: isAlt, align: c === 1 ? 'left' : 'center' }));
+    }
+  }
+  for (let c = 0; c <= 5; c++) {
+    setCellStyle(wsRekap, rekapTotalRowIdx, c, c <= 1 ? SUMMARY_LABEL_STYLE : SUMMARY_ROW_STYLE);
+  }
   wsRekap['!cols'] = [
     { wch: 6 },  // No
     { wch: 28 }, // Direktori
@@ -741,87 +1161,38 @@ export function exportSessionExcel({ sessionDate, directories }) {
     { wch: 14 }, // Tidak Hadir
     { wch: 16 }, // % Kehadiran
   ];
-  XLSX.utils.book_append_sheet(wb, wsRekap, 'Rekapitulasi Sesi');
+  wsRekap['!rows'] = [{ hpt: 22 }, { hpt: 18 }, { hpt: 22 }, { hpt: 18 }, { hpt: 13 }, { hpt: 24 }];
+  XLSXStyle.utils.book_append_sheet(wb, wsRekap, 'Rekapitulasi Sesi');
   existingSheetNames.push('rekapitulasi sesi');
 
   // ==========================================
   // SHEET 2+: DETAIL PESERTA PER DIREKTORI KHUSUS SESI INI
   // ==========================================
   directories.forEach((dir) => {
-    const sheetData = [];
     const members = dir.members || [];
     const session = (dir.sessions || []).find((ses) => (ses.date || '').trim() === sessionDate.trim());
-
-    // Kop
-    sheetData.push(["YAYASAN MAJLIS TA'LIM MIFTAHUL KHOIR"]);
-    sheetData.push(["Luar Batang Jakarta — Dokumen Laporan Presensi Resmi"]);
-    sheetData.push([`DAFTAR HADIR SESI: ${dir.name.toUpperCase()}`]);
-    sheetData.push([
-      `Sesi: ${sessionDate} — ${canonicalTitle || 'Kegiatan Rutin'}  |  Pengampu: ${canonicalTeacher || '-'}  |  Peserta: ${members.length} Orang`
-    ]);
-    sheetData.push([]);
-
-    // Table Header
-    sheetData.push(['No', 'ID / NISN', 'Nama Lengkap', 'Kelas', sessionDate]);
-    sheetData.push(['', '', 'Judul Kegiatan', '', canonicalTitle || '-']);
-    sheetData.push(['', '', 'Guru / Pengampu', '', canonicalTeacher || '-']);
-
-    let dirHadir = 0;
-    members.forEach((m, idx) => {
-      const st = session && session.attendance ? session.attendance[m.id] : 'tidak_hadir';
-      const statusText = st === 'hadir' ? 'Hadir' : 'Tidak Hadir';
-      if (st === 'hadir') dirHadir++;
-
-      sheetData.push([
-        idx + 1,
-        String(m.nisn || ''),
-        String(m.name || ''),
-        String(m.kelas || ''),
-        statusText,
-      ]);
+    const wsDir = buildDirectoryAttendanceSheet({
+      kopTitle: `DAFTAR HADIR SESI: ${dir.name.toUpperCase()}`,
+      kopSubtitle: `Sesi: ${sessionDate} — ${canonicalTitle || 'Kegiatan Rutin'}  |  Pengampu: ${canonicalTeacher || '-'}  |  Peserta: ${members.length} Orang`,
+      dirName: dir.name,
+      members,
+      sessions: [{
+        date: sessionDate,
+        title: canonicalTitle || '-',
+        teacher: canonicalTeacher || '-',
+        attendance: session ? session.attendance : {},
+      }],
+      todayFormatted,
     });
-
-    const dirTidakHadir = members.length - dirHadir;
-    const dirPct = members.length > 0 ? Math.round((dirHadir / members.length) * 100) : 0;
-
-    // Totals
-    sheetData.push([]);
-    sheetData.push(['', '', 'TOTAL HADIR SESI', '', dirHadir]);
-    sheetData.push(['', '', 'TOTAL TIDAK HADIR SESI', '', dirTidakHadir]);
-    sheetData.push(['', '', 'PERSENTASE KEHADIRAN SESI', '', `${dirPct}%`]);
-
-    // Signatures
-    sheetData.push([]);
-    sheetData.push([]);
-    sheetData.push(['', '', 'Mengetahui,', '', `Jakarta, ${todayFormatted}`]);
-    sheetData.push(['', '', "Pimpinan Majlis Ta'lim Miftahul Khoir", '', 'Guru / Pengampu Kegiatan']);
-    sheetData.push([]);
-    sheetData.push([]);
-    sheetData.push(['', '', '( Habib / Pimpinan Majlis )', '', `( ${canonicalTeacher || 'Guru Pengampu'} )`]);
-
-    const wsDir = XLSX.utils.aoa_to_sheet(sheetData);
-    wsDir['!merges'] = [
-      { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
-      { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
-      { s: { r: 2, c: 0 }, e: { r: 2, c: 4 } },
-      { s: { r: 3, c: 0 }, e: { r: 3, c: 4 } },
-    ];
-    wsDir['!cols'] = [
-      { wch: 6 },  // No
-      { wch: 18 }, // NISN
-      { wch: 32 }, // Nama
-      { wch: 16 }, // Kelas
-      { wch: 20 }, // Status Kehadiran
-    ];
 
     const sheetName = sanitizeSheetName(dir.name, existingSheetNames);
     existingSheetNames.push(sheetName.toLowerCase());
-    XLSX.utils.book_append_sheet(wb, wsDir, sheetName);
+    XLSXStyle.utils.book_append_sheet(wb, wsDir, sheetName);
   });
 
   const cleanDate = sessionDate.replace(/[^0-9a-zA-Z]/g, '-');
   const filename = `Rekap_Presensi_Sesi_${cleanDate}.xlsx`;
-  XLSX.writeFile(wb, filename);
+  writeWorkbookWithFreeze(wb, filename);
   return filename;
 }
 
@@ -836,175 +1207,26 @@ export function exportToExcel(directories, options = {}) {
     throw new Error('Tidak ada data direktori untuk diekspor.');
   }
 
-  const wb = XLSX.utils.book_new();
+  const wb = XLSXStyle.utils.book_new();
   const existingSheetNames = [];
   const todayFormatted = formatDate(new Date().toISOString().split('T')[0]);
 
-  // Export each Directory as a formal attendance sheet
+  // Export each Directory as a formal attendance sheet (WITHOUT per-student summary columns)
   directories.forEach((dir) => {
-    const sheetData = [];
     const sessions = dir.sessions || [];
     const members = dir.members || [];
-    const numSessions = sessions.length;
-
-    // Determine total columns
-    // Columns: No, ID/NISN, Nama Lengkap, Kelas, [Sesi 1..N], Total Hadir, Total Tidak Hadir, % Kehadiran
-    const totalCols = Math.max(7 + numSessions, 7);
-    const maxColIdx = totalCols - 1;
-
-    // ==========================================
-    // KOP RESMI YAYASAN
-    // ==========================================
-    sheetData.push(["YAYASAN MAJLIS TA'LIM MIFTAHUL KHOIR"]);
-    sheetData.push(["Luar Batang Jakarta — Dokumen Laporan Presensi Resmi"]);
-    sheetData.push([`DAFTAR HADIR PRESENSI: ${dir.name.toUpperCase()}`]);
-    sheetData.push([
-      `Jumlah Peserta: ${members.length} Orang  |  Jumlah Sesi: ${numSessions} Pertemuan  |  Tanggal Cetak: ${todayFormatted}`
-    ]);
-    sheetData.push([]); // Spacing row
-
-    // ==========================================
-    // TABEL HEADER UTAMA (Baris 5)
-    // ==========================================
-    const headerRow = ['No', 'ID / NISN', 'Nama Lengkap', 'Kelas'];
-    sessions.forEach((s) => headerRow.push(s.date || '-'));
-    headerRow.push('Total Hadir', 'Total Tidak Hadir', '% Kehadiran');
-    sheetData.push(headerRow);
-
-    // ==========================================
-    // SUB-HEADER: JUDUL KEGIATAN (Baris 6)
-    // ==========================================
-    const titleRow = ['', '', 'Judul Kegiatan', ''];
-    sessions.forEach((s) => titleRow.push(s.title || '-'));
-    titleRow.push('', '', '');
-    sheetData.push(titleRow);
-
-    // ==========================================
-    // SUB-HEADER: GURU / PENGAMPU (Baris 7)
-    // ==========================================
-    const teacherRow = ['', '', 'Guru / Pengampu', ''];
-    sessions.forEach((s) => teacherRow.push(s.teacher || '-'));
-    teacherRow.push('', '', '');
-    sheetData.push(teacherRow);
-
-    // ==========================================
-    // DATA PESERTA & STATUS KEHADIRAN (Baris 8+)
-    // ==========================================
-    const sessionHadirTotals = new Array(numSessions).fill(0);
-    const sessionTidakHadirTotals = new Array(numSessions).fill(0);
-
-    members.forEach((m, idx) => {
-      let mHadir = 0;
-      let mTidakHadir = 0;
-
-      const row = [
-        idx + 1,
-        String(m.nisn || ''),
-        String(m.name || ''),
-        String(m.kelas || ''),
-      ];
-
-      sessions.forEach((s, sIdx) => {
-        const attStatus = s.attendance ? s.attendance[m.id] : 'tidak_hadir';
-        if (attStatus === 'hadir') {
-          row.push('Hadir');
-          mHadir++;
-          sessionHadirTotals[sIdx]++;
-        } else {
-          row.push('Tidak Hadir');
-          mTidakHadir++;
-          sessionTidakHadirTotals[sIdx]++;
-        }
-      });
-
-      const mPct = numSessions > 0 ? Math.round((mHadir / numSessions) * 100) : 0;
-      row.push(mHadir, mTidakHadir, `${mPct}%`);
-      sheetData.push(row);
+    const ws = buildDirectoryAttendanceSheet({
+      kopTitle: `DAFTAR HADIR PRESENSI: ${dir.name.toUpperCase()}`,
+      kopSubtitle: `Jumlah Peserta: ${members.length} Orang  |  Jumlah Sesi: ${sessions.length} Pertemuan  |  Tanggal Cetak: ${todayFormatted}`,
+      dirName: dir.name,
+      members,
+      sessions,
+      todayFormatted,
     });
-
-    // ==========================================
-    // RINGKASAN TOTAL PER SESI
-    // ==========================================
-    if (sessions.length > 0 && members.length > 0) {
-      sheetData.push([]); // Spacer before totals
-
-      const rowTotHadir = ['', '', 'TOTAL HADIR PER SESI', ''];
-      sessionHadirTotals.forEach(cnt => rowTotHadir.push(cnt));
-      rowTotHadir.push('', '', '');
-      sheetData.push(rowTotHadir);
-
-      const rowTotTidak = ['', '', 'TOTAL TIDAK HADIR PER SESI', ''];
-      sessionTidakHadirTotals.forEach(cnt => rowTotTidak.push(cnt));
-      rowTotTidak.push('', '', '');
-      sheetData.push(rowTotTidak);
-
-      const rowPct = ['', '', 'PERSENTASE KEHADIRAN SESI', ''];
-      sessionHadirTotals.forEach(cnt => {
-        const p = members.length > 0 ? Math.round((cnt / members.length) * 100) : 0;
-        rowPct.push(`${p}%`);
-      });
-      rowPct.push('', '', '');
-      sheetData.push(rowPct);
-    }
-
-    // ==========================================
-    // TANDA TANGAN RESMI
-    // ==========================================
-    sheetData.push([]);
-    sheetData.push([]);
-
-    const lastTeacher = sessions.length > 0 && sessions[sessions.length - 1].teacher
-      ? sessions[sessions.length - 1].teacher
-      : 'Guru / Pengampu';
-
-    const sigColLeft = 2; // Col 'Nama Lengkap'
-    const sigColRight = Math.min(maxColIdx, 5 + numSessions);
-
-    const padRow = (col1, text1, col2, text2) => {
-      const arr = new Array(totalCols).fill('');
-      if (col1 < totalCols) arr[col1] = text1;
-      if (col2 < totalCols) arr[col2] = text2;
-      return arr;
-    };
-
-    sheetData.push(padRow(sigColLeft, 'Mengetahui,', sigColRight, `Jakarta, ${todayFormatted}`));
-    sheetData.push(padRow(sigColLeft, "Pimpinan Majlis Ta'lim Miftahul Khoir", sigColRight, 'Guru / Pengampu Kegiatan'));
-    sheetData.push([]);
-    sheetData.push([]);
-    sheetData.push([]);
-    sheetData.push(padRow(sigColLeft, '( Habib / Pimpinan Majlis )', sigColRight, `( ${lastTeacher} )`));
-
-    // Convert to Worksheet
-    const ws = XLSX.utils.aoa_to_sheet(sheetData);
-
-    // Merges for KOP header lines
-    ws['!merges'] = [
-      { s: { r: 0, c: 0 }, e: { r: 0, c: maxColIdx } },
-      { s: { r: 1, c: 0 }, e: { r: 1, c: maxColIdx } },
-      { s: { r: 2, c: 0 }, e: { r: 2, c: maxColIdx } },
-      { s: { r: 3, c: 0 }, e: { r: 3, c: maxColIdx } },
-    ];
-
-    // Column widths
-    const colWidths = [
-      { wch: 6 },  // No
-      { wch: 18 }, // ID/NISN
-      { wch: 32 }, // Nama Lengkap
-      { wch: 16 }, // Kelas
-    ];
-    sessions.forEach(() => {
-      colWidths.push({ wch: 18 }); // Sesi
-    });
-    colWidths.push(
-      { wch: 14 }, // Total Hadir
-      { wch: 16 }, // Total Tidak Hadir
-      { wch: 14 }  // % Kehadiran
-    );
-    ws['!cols'] = colWidths;
 
     const sheetName = sanitizeSheetName(dir.name, existingSheetNames);
     existingSheetNames.push(sheetName.toLowerCase());
-    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    XLSXStyle.utils.book_append_sheet(wb, ws, sheetName);
   });
 
   // ==========================================
@@ -1088,9 +1310,10 @@ export function exportToExcel(directories, options = {}) {
   // Grand total row
   const grandPct = grandTotalPeserta > 0 ? Math.round((grandTotalHadir / grandTotalPeserta) * 100) : 0;
   rekapData.push([]);
+  const rekapGrandRowIdx = rekapData.length;
   rekapData.push([
-    '',
     'TOTAL REKAPITULASI KESELURUHAN',
+    '',
     '',
     '',
     '',
@@ -1110,14 +1333,29 @@ export function exportToExcel(directories, options = {}) {
   rekapData.push([]);
   rekapData.push(['', '( Habib / Pengasuh Majlis )', '', '', '', '', '', '', '( Petugas Administrasi )']);
 
-  const wsRekap = XLSX.utils.aoa_to_sheet(rekapData);
+  const wsRekap = XLSXStyle.utils.aoa_to_sheet(rekapData);
 
   wsRekap['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 8 } },
     { s: { r: 1, c: 0 }, e: { r: 1, c: 8 } },
     { s: { r: 2, c: 0 }, e: { r: 2, c: 8 } },
     { s: { r: 3, c: 0 }, e: { r: 3, c: 8 } },
+    { s: { r: rekapGrandRowIdx, c: 0 }, e: { r: rekapGrandRowIdx, c: 4 } },
   ];
+  styleKopRows(wsRekap, 8);
+  for (let c = 0; c <= 8; c++) setCellStyle(wsRekap, 5, c, HEADER_STYLE);
+  const rekapBodyCount = rekapGrandRowIdx - 1 - 6;
+  for (let i = 0; i < rekapBodyCount; i++) {
+    const r = 6 + i;
+    const isAlt = i % 2 === 1;
+    for (let c = 0; c <= 8; c++) {
+      const align = c === 1 || c === 3 || c === 4 ? 'left' : 'center';
+      setCellStyle(wsRekap, r, c, getDataCellStyle({ isAltRow: isAlt, align }));
+    }
+  }
+  for (let c = 0; c <= 8; c++) {
+    setCellStyle(wsRekap, rekapGrandRowIdx, c, c <= 4 ? SUMMARY_LABEL_STYLE : SUMMARY_ROW_STYLE);
+  }
 
   wsRekap['!cols'] = [
     { wch: 6 },  // No
@@ -1130,8 +1368,9 @@ export function exportToExcel(directories, options = {}) {
     { wch: 14 }, // Tidak Hadir
     { wch: 16 }, // % Kehadiran
   ];
+  wsRekap['!rows'] = [{ hpt: 22 }, { hpt: 18 }, { hpt: 22 }, { hpt: 18 }, { hpt: 13 }, { hpt: 24 }];
 
-  XLSX.utils.book_append_sheet(wb, wsRekap, 'Rekapitulasi Kehadiran');
+  XLSXStyle.utils.book_append_sheet(wb, wsRekap, 'Rekapitulasi Kehadiran');
 
   // Generate filename
   const now = new Date();
@@ -1140,14 +1379,14 @@ export function exportToExcel(directories, options = {}) {
   const dd = String(now.getDate()).padStart(2, '0');
   const filename = `Laporan_Presensi_MiftahulKhoir_${yyyy}-${mm}-${dd}.xlsx`;
 
-  // Trigger browser download
-  XLSX.writeFile(wb, filename);
+  // Trigger browser download (with freeze_panes XML applied)
+  writeWorkbookWithFreeze(wb, filename);
 
   return filename;
 }
 
 export function downloadExcelTemplate() {
-  const wb = XLSX.utils.book_new();
+  const wb = XLSXStyle.utils.book_new();
   const headers = [
     'Foto',
     'Nama Santri',
@@ -1185,7 +1424,7 @@ export function downloadExcelTemplate() {
   ];
 
   sheets.forEach((s) => {
-    const ws = XLSX.utils.aoa_to_sheet(s.rows);
+    const ws = XLSXStyle.utils.aoa_to_sheet(s.rows);
     ws['!cols'] = [
       { wch: 18 }, // Foto
       { wch: 22 }, // Nama Santri
@@ -1197,10 +1436,10 @@ export function downloadExcelTemplate() {
       { wch: 14 }, // Tahun Masuk
       { wch: 40 }, // Alamat
     ];
-    XLSX.utils.book_append_sheet(wb, ws, s.name);
+    XLSXStyle.utils.book_append_sheet(wb, ws, s.name);
   });
 
   const filename = 'Template_Database_Santri_Format_Final.xlsx';
-  XLSX.writeFile(wb, filename);
+  XLSXStyle.writeFile(wb, filename);
   return filename;
 }

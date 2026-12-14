@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { formatDate } from '../utils/helpers.js';
+import { formatDate, getMemberMotherName, getMemberGenderLabel } from '../utils/helpers.js';
 
 /**
  * Loads an image url into an HTMLImageElement or Canvas to get Base64
@@ -1006,10 +1006,17 @@ export async function generateSessionAllDirectoriesPDF({ sessionDate, directorie
     const detailRows = mems.map((m, mIdx) => {
       const st = session && session.attendance ? session.attendance[m.id] : 'tidak_hadir';
       const statusLabel = st === 'hadir' ? 'Hadir' : 'Tidak Hadir';
+      const fullName =
+        (m.dataExcel && (m.dataExcel['Nama Lengkap Santri'] || m.dataExcel['Nama Lengkap']))
+          ? String(m.dataExcel['Nama Lengkap Santri'] || m.dataExcel['Nama Lengkap']).trim()
+          : (m.name || '-');
+      const genderLabel = getMemberGenderLabel(m, dir.name);
+      const motherName = getMemberMotherName(m) || '-';
       return [
         mIdx + 1,
-        m.nisn || '-',
-        m.name || '-',
+        fullName || '-',
+        genderLabel,
+        motherName,
         m.kelas || '-',
         statusLabel,
       ];
@@ -1024,7 +1031,7 @@ export async function generateSessionAllDirectoriesPDF({ sessionDate, directorie
     } else {
       autoTable(doc, {
         startY: currentY,
-        head: [['No', 'ID / NISN', 'Nama Lengkap', 'Kelas', 'Status Sesi']],
+        head: [['No', 'Nama Lengkap', 'Jenis Kelamin', 'Nama Ibu', 'Kelas', 'Status Sesi']],
         body: detailRows,
         margin: { left: margin, right: margin, bottom: 25 },
         theme: 'grid',
@@ -1037,17 +1044,30 @@ export async function generateSessionAllDirectoriesPDF({ sessionDate, directorie
         },
         columnStyles: {
           0: { cellWidth: 10, halign: 'center' },
-          1: { cellWidth: 32 },
-          2: { cellWidth: 'auto' },
-          3: { cellWidth: 32 },
-          4: { cellWidth: 32, halign: 'center' },
+          1: { cellWidth: 'auto' },
+          2: { cellWidth: 24, halign: 'center' },
+          3: { cellWidth: 42 },
+          4: { cellWidth: 28 },
+          5: { cellWidth: 26, halign: 'center' },
         },
         styles: {
           fontSize: 8,
           cellPadding: 2.2,
+          overflow: 'linebreak',
         },
         alternateRowStyles: {
           fillColor: [248, 250, 249],
+        },
+        didParseCell: (data) => {
+          if (data.section === 'body' && data.column.index === 5) {
+            if (data.cell.raw === 'Hadir') {
+              data.cell.styles.textColor = [27, 67, 50];
+              data.cell.styles.fontStyle = 'bold';
+            } else {
+              data.cell.styles.textColor = [225, 29, 72];
+              data.cell.styles.fontStyle = 'bold';
+            }
+          }
         },
       });
 

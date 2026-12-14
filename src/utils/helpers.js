@@ -242,6 +242,15 @@ export function getMemberMotherName(member) {
   return '';
 }
 
+export function getMemberGenderLabel(member, dirName = '') {
+  const raw = getMemberKelompok(member, dirName);
+  if (!raw) return '-';
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'banin' || lower === 'l' || lower.includes('laki')) return 'Laki-laki';
+  if (lower === 'banat' || lower === 'p' || lower.includes('perempuan')) return 'Perempuan';
+  return raw.trim() || '-';
+}
+
 /**
  * Synchronizes sessions across all directories so that:
  * 1. For every date, the event title (acara) and teacher (pengampu) are agreed and identical.
